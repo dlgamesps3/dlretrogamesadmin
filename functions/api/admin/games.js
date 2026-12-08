@@ -283,8 +283,6 @@ async function handleMultipartUpload(request, env) {
   }
 
   try {
-    /* INICIAR */
-
     if (action === "init") {
       const data = await request.json();
 
@@ -293,11 +291,7 @@ async function handleMultipartUpload(request, env) {
       const filename = safeRomName(data.filename);
       const size = Number(data.size);
 
-      if (
-        !validMultipartKey(
-          `roms/${consoleName}/${slug}/${filename}`
-        )
-      ) {
+      if (!validMultipartKey(`roms/${consoleName}/${slug}/${filename}`)) {
         return json({ error: "Nome ou caminho do arquivo inválido." }, 400);
       }
 
@@ -342,14 +336,10 @@ async function handleMultipartUpload(request, env) {
       });
     }
 
-    /* ENVIAR PARTE */
-
     if (action === "part") {
       const key = request.headers.get("x-upload-key");
       const uploadId = request.headers.get("x-upload-id");
-      const partNumber = Number(
-        request.headers.get("x-part-number")
-      );
+      const partNumber = Number(request.headers.get("x-part-number"));
 
       if (
         !validMultipartKey(key) ||
@@ -379,8 +369,6 @@ async function handleMultipartUpload(request, env) {
         etag: result.etag
       });
     }
-
-    /* FINALIZAR */
 
     if (action === "complete") {
       const data = await request.json();
@@ -434,8 +422,6 @@ async function handleMultipartUpload(request, env) {
       });
     }
 
-    /* CANCELAR */
-
     if (action === "abort") {
       const data = await request.json();
 
@@ -463,7 +449,9 @@ async function handleMultipartUpload(request, env) {
   }
 }
 
-/* EMULADOR COM ROM PROTEGIDA NO R2 */
+/* =====================================================
+   EMULADOR COM ROM PROTEGIDA NO R2
+   ===================================================== */
 
 function createEmulatorIndex({
   name,
@@ -479,9 +467,8 @@ function createEmulatorIndex({
 
   const safeR2Key = JSON.stringify(r2Key).replace(/</g, "\\u003c");
   const safeCueKey = JSON.stringify(r2CueKey).replace(/</g, "\\u003c");
-  const safeCueFilename = JSON.stringify(cueFilename).replace(/</g, "\\u003c");
-  const safeBinFilename = JSON.stringify(binFilename).replace(/</g, "\\u003c");
   const safeGameName = JSON.stringify(name).replace(/</g, "\\u003c");
+  const safeBinFilename = JSON.stringify(binFilename).replace(/</g, "\\u003c");
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -502,16 +489,21 @@ body{display:flex;flex-direction:column;align-items:center}
 </style>
 </head>
 <body>
+
 <header class="header">
 <h1>${safeName}</h1>
 <p>${safeConsole} • DL RETRO GAMES</p>
 </header>
-<div id="game"><div id="loading-message">Verificando acesso e carregando jogo...</div></div>
+
+<div id="game">
+<div id="loading-message">Verificando acesso e carregando jogo...</div>
+</div>
+
 <div class="footer">DL RETRO GAMES - Jogos clássicos</div>
+
 <script>
 const r2Key=${safeR2Key};
 const r2CueKey=${safeCueKey};
-const cueFilename=${safeCueFilename};
 const binFilename=${safeBinFilename};
 
 window.EJS_player="#game";
@@ -532,35 +524,74 @@ function showError(message){
 async function getRomBlob(key,token){
   const response=await fetch(
     "${ADMIN_URL}/api/rom?key="+encodeURIComponent(key),
-    {method:"GET",headers:{Authorization:"Bearer "+token},cache:"no-store"}
+    {
+      method:"GET",
+      headers:{Authorization:"Bearer "+token},
+      cache:"no-store"
+    }
   );
 
   if(!response.ok){
     let message="Não foi possível carregar um dos arquivos do jogo.";
-    try{const data=await response.json();if(data.error)message=data.error}catch(error){}
+    try{
+      const data=await response.json();
+      if(data.error)message=data.error;
+    }catch(error){}
     throw new Error(message);
   }
 
   const blob=await response.blob();
-  if(!blob.size)throw new Error("Um dos arquivos recebidos está vazio.");
+
+  if(!blob.size){
+    throw new Error("Um dos arquivos recebidos está vazio.");
+  }
+
   return blob;
 }
 
 async function startGame(){
   const token=sessionStorage.getItem("dlrg_customer_token");
-  if(!token)throw new Error("Faça login no site para jogar este jogo VIP.");
+
+  if(!token){
+    throw new Error("Faça login no site para jogar este jogo VIP.");
+  }
 
   if(r2CueKey){
     const cueBlob=await getRomBlob(r2CueKey,token);
     const binBlob=await getRomBlob(r2Key,token);
-    const cueUrl=URL.createObjectURL(cueBlob);
+
+    const originalCue=await cueBlob.text();
+
+    // Confere se o CUE possui uma referência FILE válida.
+    const filePattern=/^([ \\t]*FILE[ \\t]+")[^"]+("[ \\t]+BINARY[ \\t]*)$/im;
+    const match=originalCue.match(filePattern);
+
+    if(!match){
+      throw new Error("O CUE não possui uma linha FILE válida.");
+    }
+
+    // O BIN foi salvo no R2 com o nome sanitizado.
+    // O CUE precisa apontar exatamente para esse nome.
+    const correctedCue=originalCue.replace(
+      filePattern,
+      "$1"+binFilename+"$2"
+    );
+
+    const cueUrl=URL.createObjectURL(
+      new Blob([correctedCue],{type:"text/plain"})
+    );
+
     const binUrl=URL.createObjectURL(binBlob);
 
     window.EJS_gameUrl=cueUrl;
+
+    // O nome disponibilizado precisa ser igual ao nome
+    // escrito na linha FILE do CUE corrigido.
     window.EJS_externalFiles={
       [binFilename]:binUrl,
       ["/"+binFilename]:binUrl
     };
+
   }else{
     const romBlob=await getRomBlob(r2Key,token);
     window.EJS_gameUrl=URL.createObjectURL(romBlob);
@@ -568,17 +599,25 @@ async function startGame(){
 
   const loader=document.createElement("script");
   loader.src="https://cdn.emulatorjs.org/stable/data/loader.js";
-  loader.onerror=()=>showError("Erro ao carregar o emulador. Tente novamente.");
+  loader.onerror=()=>{
+    showError("Erro ao carregar o emulador. Tente novamente.");
+  };
+
   document.body.appendChild(loader);
 }
 
-startGame().catch(error=>showError(error.message||"Erro ao iniciar o jogo."));
+startGame().catch(error=>{
+  showError(error.message||"Erro ao iniciar o jogo.");
+});
 </script>
+
 </body>
 </html>`;
 }
 
-/* PÁGINA DE DETALHES COM DOWNLOAD VIP PELO R2 */
+/* =====================================================
+   PÁGINA DE DETALHES COM DOWNLOAD VIP PELO R2
+   ===================================================== */
 
 function createGamePage({
   name,
@@ -598,11 +637,13 @@ function createGamePage({
   const safeDownload = escapeHtml(downloadUrl);
 
   const safeR2Key = JSON.stringify(r2Key || "").replace(/</g, "\\u003c");
+
   const safeRomFilename = JSON.stringify(
     String(r2Key || "").split("/").pop() || "jogo.rom"
   ).replace(/</g, "\\u003c");
 
   const safeCueKey = JSON.stringify(r2CueKey || "").replace(/</g, "\\u003c");
+
   const safeCueFilename = JSON.stringify(
     String(r2CueKey || "").split("/").pop() || ""
   ).replace(/</g, "\\u003c");
@@ -651,48 +692,67 @@ h1{color:#00eaff;font-size:30px}
 </style>
 </head>
 <body>
+
 <div class="container">
 <h1>${safeName}</h1>
 <div class="console">${safeConsole}</div>
+
 <img class="cover" src="${safeCover}" alt="${safeName}" onerror="this.onerror=null;this.src='${SITE_URL}/img/capas/sem-capa.jpg'">
+
 <section class="description">
 <h2>Sobre o jogo</h2>
 <p>${safeDescription}</p>
 </section>
+
 <div class="buttons">
 <a class="btn" id="play-button" href="${escapeHtml(onlineUrl)}">JOGAR ONLINE</a>
 ${downloadButton}
 </div>
+
 <div id="download-message" aria-live="polite"></div>
 </div>
+
 <script>
 const ROM_KEY=${safeR2Key};
 const ROM_FILENAME=${safeRomFilename};
 const CUE_KEY=${safeCueKey};
 const CUE_FILENAME=${safeCueFilename};
+
 const downloadButton=document.getElementById("download-button");
 const downloadMessage=document.getElementById("download-message");
 
 async function downloadProtectedFile(key,filename,token){
   const response=await fetch(
     "${ADMIN_URL}/api/rom?key="+encodeURIComponent(key),
-    {method:"GET",headers:{Authorization:"Bearer "+token},cache:"no-store"}
+    {
+      method:"GET",
+      headers:{Authorization:"Bearer "+token},
+      cache:"no-store"
+    }
   );
 
   if(!response.ok){
     let message="Não foi possível baixar o arquivo.";
-    try{const data=await response.json();if(data.error)message=data.error}catch(error){}
+    try{
+      const data=await response.json();
+      if(data.error)message=data.error;
+    }catch(error){}
     throw new Error(message);
   }
 
   const blob=await response.blob();
-  if(!blob.size)throw new Error("O arquivo recebido está vazio.");
+
+  if(!blob.size){
+    throw new Error("O arquivo recebido está vazio.");
+  }
 
   const objectUrl=URL.createObjectURL(blob);
   const link=document.createElement("a");
+
   link.href=objectUrl;
   link.download=filename;
   link.style.display="none";
+
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -715,13 +775,18 @@ if(downloadButton){
 
     try{
       await downloadProtectedFile(ROM_KEY,ROM_FILENAME,token);
-      if(CUE_KEY)await downloadProtectedFile(CUE_KEY,CUE_FILENAME,token);
+
+      if(CUE_KEY){
+        await downloadProtectedFile(CUE_KEY,CUE_FILENAME,token);
+      }
 
       downloadMessage.textContent=CUE_KEY
         ?"Downloads do BIN e CUE iniciados!"
         :"Download iniciado com sucesso!";
+
     }catch(error){
       downloadMessage.textContent=error.message||"Erro ao baixar o jogo.";
+
     }finally{
       downloadButton.disabled=false;
       downloadButton.textContent="BAIXAR JOGO";
@@ -729,6 +794,7 @@ if(downloadButton){
   });
 }
 </script>
+
 </body>
 </html>`;
 }
@@ -824,7 +890,6 @@ export async function onRequestPost({ request, env }) {
       }, 500);
     }
 
-    // As ações multipart são tratadas antes do formulário normal.
     const multipartResult = await handleMultipartUpload(request, env);
 
     if (multipartResult) return multipartResult;
@@ -836,14 +901,12 @@ export async function onRequestPost({ request, env }) {
     const consoleName = normalizeConsole(consoleInput);
 
     const downloadUrl = String(form.get("downloadUrl") || "").trim();
-
     let description = String(form.get("description") || "").trim();
 
     const rom = form.get("rom") || form.get("zip");
     const cue = form.get("cue");
     const cover = form.get("cover");
 
-    // Chave de ROM enviada previamente pelo multipart.
     const uploadedRomKey = String(form.get("romKey") || "").trim();
 
     if (!name) {
@@ -877,7 +940,6 @@ export async function onRequestPost({ request, env }) {
     let r2Key = "";
 
     if (uploadedRomKey) {
-      // O arquivo já precisa existir no R2 e pertencer ao jogo informado.
       if (!validMultipartKey(uploadedRomKey)) {
         return json({ error: "Chave da ROM inválida." }, 400);
       }
@@ -1066,6 +1128,7 @@ export async function onRequestPost({ request, env }) {
       if (!Array.isArray(games)) games = [];
 
       games = games.map(migrateGame);
+
     } catch (error) {
       if (!String(error.message).includes("Not Found")) {
         throw error;
@@ -1126,6 +1189,7 @@ export async function onRequestPost({ request, env }) {
 
     } else if (previousGame && previousGame.coverUrl) {
       coverUrl = migrateUrl(previousGame.coverUrl);
+
     } else {
       coverPath = "img/capas/sem-capa.jpg";
       coverUrl = `${SITE_URL}/${coverPath}`;
@@ -1141,8 +1205,6 @@ export async function onRequestPost({ request, env }) {
       ? `roms/${consoleName}/${slug}/${cueFilename}`
       : "";
 
-    // Upload antigo para ROM pequena.
-    // A ROM multipart já está armazenada e não será enviada novamente.
     if (romContent) {
       await env.ROMS.put(r2Key, romContent, {
         httpMetadata: {
@@ -1230,7 +1292,6 @@ export async function onRequestPost({ request, env }) {
       JSON.stringify(games, null, 2)
     );
 
-    // ROM e CUE nunca são enviados ao GitHub.
     const files = [
       {
         githubPath: `${gameDirectory}/index.html`,
