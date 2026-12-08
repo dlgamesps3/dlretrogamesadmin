@@ -1,4 +1,3 @@
-
 const $ = (selector) => document.querySelector(selector);
 
 const loginScreen = $("#login-screen");
@@ -788,7 +787,7 @@ FILA DE UPLOADS
 
 const CHUNK_SIZE = 10 * 1024 * 1024;
 const MULTIPART_LIMIT = 50 * 1024 * 1024;
-const UPLOAD_ENDPOINT = "/api/administrador/games";
+const UPLOAD_ENDPOINT = "/api/admin/games";
 
 const uploadQueue = [];
 let queueRunning = false;
@@ -1159,7 +1158,6 @@ async function publishGame(item, romKey = "") {
     method: "POST",
     body: publishData,
     onProgress: () => {
-      // A publicação pode incluir capa e metadados.
       // O progresso principal do BIN já foi mostrado acima.
     }
   });
