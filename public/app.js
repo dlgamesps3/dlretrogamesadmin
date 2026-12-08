@@ -1,3 +1,4 @@
+
 const $ = (selector) => document.querySelector(selector);
 
 const loginScreen = $("#login-screen");
@@ -110,24 +111,16 @@ const panelTitles = {
 
 function openPanel(target) {
   document.querySelectorAll("[data-view]").forEach(section => {
-    section.classList.toggle(
-      "hidden",
-      section.dataset.view !== target
-    );
+    section.classList.toggle("hidden", section.dataset.view !== target);
   });
 
   document.querySelectorAll("[data-panel]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.panel === target
-    );
+    button.classList.toggle("active", button.dataset.panel === target);
   });
 
   const title = $("#page-title");
 
-  if (title) {
-    title.textContent = panelTitles[target] || "Administração";
-  }
+  if (title) title.textContent = panelTitles[target] || "Administração";
 
   if (target === "dashboard") loadDashboard();
   if (target === "users") loadUsers();
@@ -135,9 +128,7 @@ function openPanel(target) {
 }
 
 document.querySelectorAll("[data-panel]").forEach(button => {
-  button.addEventListener("click", () => {
-    openPanel(button.dataset.panel);
-  });
+  button.addEventListener("click", () => openPanel(button.dataset.panel));
 });
 
 /* =========================
@@ -159,17 +150,14 @@ async function loadDashboard() {
     const free = users.filter(user => getPlan(user) !== "VIP").length;
 
     const expired = users.filter(user => {
-      const date = user.expiresAt ||
-        user.expires_at ||
-        user.expiration;
-
+      const date = user.expiresAt || user.expires_at || user.expiration;
       return date && new Date(date).getTime() < Date.now();
     }).length;
 
-    $("#total").textContent = total;
-    $("#vip").textContent = vip;
-    $("#free").textContent = free;
-    $("#expired").textContent = expired;
+    if ($("#total")) $("#total").textContent = total;
+    if ($("#vip")) $("#vip").textContent = vip;
+    if ($("#free")) $("#free").textContent = free;
+    if ($("#expired")) $("#expired").textContent = expired;
 
   } catch (error) {
     console.error("Erro no dashboard:", error);
@@ -183,18 +171,17 @@ USUÁRIOS
 function getUserName(user) {
   const note = String(user.note || "");
   const match = note.match(/^Nome:\s*(.*)$/i);
-
   return match ? match[1].trim() : "";
 }
 
 async function loadUsers() {
   const tbody = $("#users-body");
+  if (!tbody) return;
 
   tbody.innerHTML = "<tr><td colspan='4'>Carregando...</td></tr>";
 
   try {
     const data = await api("/api/admin/users");
-
     users = Array.isArray(data) ? data : (data.users || []);
     renderUsers(users);
 
@@ -214,11 +201,12 @@ async function loadUsers() {
 
 function renderUsers(list) {
   const tbody = $("#users-body");
+  if (!tbody) return;
+
   tbody.innerHTML = "";
 
   if (!list.length) {
-    tbody.innerHTML =
-      "<tr><td colspan='4'>Nenhum usuário encontrado.</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='4'>Nenhum usuário encontrado.</td></tr>";
     return;
   }
 
@@ -261,7 +249,6 @@ function renderUsers(list) {
     const toggleButton = document.createElement("button");
     toggleButton.textContent = "Alternar";
     toggleButton.type = "button";
-
     toggleButton.addEventListener("click", async () => {
       await updateUser(id, { action: "toggle" });
     });
@@ -269,7 +256,6 @@ function renderUsers(list) {
     const renewButton = document.createElement("button");
     renewButton.textContent = "Renovar";
     renewButton.type = "button";
-
     renewButton.addEventListener("click", async () => {
       await updateUser(id, { action: "renew", days: 30 });
     });
@@ -361,8 +347,7 @@ function formatRequestDate(value) {
 async function loadRequests() {
   if (!requestsBody) return;
 
-  requestsBody.innerHTML =
-    "<tr><td colspan='6'>Carregando pedidos...</td></tr>";
+  requestsBody.innerHTML = "<tr><td colspan='6'>Carregando pedidos...</td></tr>";
 
   if (requestsMessage) requestsMessage.textContent = "";
 
@@ -381,8 +366,7 @@ async function loadRequests() {
     renderRequests(requests);
 
     if (requestsMessage) {
-      requestsMessage.textContent =
-        `${requests.length} pedido(s) encontrado(s).`;
+      requestsMessage.textContent = `${requests.length} pedido(s) encontrado(s).`;
     }
 
   } catch (error) {
@@ -415,8 +399,7 @@ function renderRequests(requests) {
   requestsBody.innerHTML = "";
 
   if (!requests.length) {
-    requestsBody.innerHTML =
-      "<tr><td colspan='6'>Nenhum pedido recebido ainda.</td></tr>";
+    requestsBody.innerHTML = "<tr><td colspan='6'>Nenhum pedido recebido ainda.</td></tr>";
     return;
   }
 
@@ -431,7 +414,6 @@ function renderRequests(requests) {
 
     const customerCell = document.createElement("td");
     const customerName = document.createElement("strong");
-
     customerName.textContent = getRequestCustomerName(request);
     customerCell.appendChild(customerName);
 
@@ -515,6 +497,8 @@ async function copyCredentials(username, password) {
 }
 
 function showCreatedUser(result) {
+  if (!generatedBox) return;
+
   generatedBox.innerHTML = "";
 
   const card = document.createElement("div");
@@ -617,16 +601,14 @@ function slugify(value) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
 
 async function generateDescription(name, consoleName) {
   for (const language of ["pt", "en"]) {
     try {
-      const searchUrl = new URL(
-        `https://${language}.wikipedia.org/w/api.php`
-      );
+      const searchUrl = new URL(`https://${language}.wikipedia.org/w/api.php`);
 
       searchUrl.search = new URLSearchParams({
         action: "query",
@@ -653,14 +635,10 @@ async function generateDescription(name, consoleName) {
 
       const result = results.find(item => {
         const title = slugify(item.title);
-
-        return title.includes(normalizedName) ||
-          normalizedName.includes(title);
+        return title.includes(normalizedName) || normalizedName.includes(title);
       }) || results[0];
 
-      const pageUrl = new URL(
-        `https://${language}.wikipedia.org/w/api.php`
-      );
+      const pageUrl = new URL(`https://${language}.wikipedia.org/w/api.php`);
 
       pageUrl.search = new URLSearchParams({
         action: "query",
@@ -682,9 +660,7 @@ async function generateDescription(name, consoleName) {
 
       const pageData = await pageResponse.json();
 
-      const page = Object.values(
-        pageData?.query?.pages || {}
-      )[0];
+      const page = Object.values(pageData?.query?.pages || {})[0];
 
       const extract = String(page?.extract || "")
         .replace(/\s+/g, " ")
@@ -729,9 +705,7 @@ function updateCueField() {
 
   cueField?.classList.toggle("hidden", !isPS1);
 
-  if (!isPS1 && cueInput) {
-    cueInput.value = "";
-  }
+  if (!isPS1 && cueInput) cueInput.value = "";
 }
 
 gameConsoleInput?.addEventListener("change", updateCueField);
@@ -753,9 +727,7 @@ async function updateAutomaticDescription() {
 
   if (requestId !== descriptionRequest) return;
 
-  if (!descriptionManuallyEdited) {
-    descriptionInput.value = description;
-  }
+  if (!descriptionManuallyEdited) descriptionInput.value = description;
 
   descriptionInput.placeholder = "Descrição automática ou personalizada...";
 }
@@ -814,6 +786,10 @@ removeCoverButton?.addEventListener("click", () => {
 FILA DE UPLOADS
 ========================= */
 
+const CHUNK_SIZE = 10 * 1024 * 1024;
+const MULTIPART_LIMIT = 50 * 1024 * 1024;
+const UPLOAD_ENDPOINT = "/api/administrador/games";
+
 const uploadQueue = [];
 let queueRunning = false;
 let nextUploadId = 1;
@@ -867,7 +843,8 @@ function renderUploadQueue() {
 
     const details = document.createElement("p");
     details.className = "muted";
-    details.textContent = `${item.console} · ${item.progress}%`;
+    details.textContent =
+      `${item.console} · ${item.progress}% · ${formatBytes(item.romFile.size)}`;
 
     const progressTrack = document.createElement("div");
     progressTrack.className = "upload-progress-track";
@@ -901,7 +878,7 @@ function renderUploadQueue() {
       retryButton.addEventListener("click", () => {
         item.status = "Na fila";
         item.progress = 0;
-        item.message = "Aguardando envio...";
+        item.message = "Aguardando novo envio...";
         item.pageUrl = "";
         renderUploadQueue();
         processUploadQueue();
@@ -916,16 +893,32 @@ function renderUploadQueue() {
   updateQueueSummary();
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "0 MB";
+
+  if (bytes >= 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function addToUploadQueue(formData) {
+  const romFile = formData.get("rom");
+
   const item = {
     id: nextUploadId++,
     name: String(formData.get("name") || "Jogo sem nome"),
     console: String(formData.get("console") || ""),
     formData,
+    romFile,
     status: "Na fila",
     progress: 0,
     message: "Aguardando envio...",
-    pageUrl: ""
+    pageUrl: "",
+    uploadKey: "",
+    uploadId: "",
+    uploadedParts: []
   };
 
   uploadQueue.push(item);
@@ -933,25 +926,35 @@ function addToUploadQueue(formData) {
   processUploadQueue();
 }
 
-function uploadGameWithProgress(item) {
+/* =========================
+REQUISIÇÕES XHR
+========================= */
+
+function xhrRequest({
+  url,
+  method = "POST",
+  headers = {},
+  body = null,
+  onProgress = null
+}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
 
-    xhr.open("POST", "/api/admin/games", true);
+    xhr.open(method, url, true);
     xhr.withCredentials = true;
+    xhr.timeout = 0;
 
-    xhr.upload.addEventListener("progress", event => {
-      if (!event.lengthComputable) return;
-
-      item.progress = Math.min(
-        99,
-        Math.round((event.loaded / event.total) * 100)
-      );
-
-      item.status = "Enviando";
-      item.message = "Enviando arquivos para o servidor...";
-      renderUploadQueue();
+    Object.entries(headers).forEach(([name, value]) => {
+      xhr.setRequestHeader(name, value);
     });
+
+    if (onProgress) {
+      xhr.upload.addEventListener("progress", event => {
+        if (event.lengthComputable) {
+          onProgress(event.loaded, event.total);
+        }
+      });
+    }
 
     xhr.addEventListener("load", () => {
       let data = {};
@@ -965,9 +968,7 @@ function uploadGameWithProgress(item) {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data);
       } else {
-        reject(new Error(
-          data.error || `Erro HTTP ${xhr.status}`
-        ));
+        reject(new Error(data.error || `Erro HTTP ${xhr.status}`));
       }
     });
 
@@ -979,13 +980,214 @@ function uploadGameWithProgress(item) {
       reject(new Error("Envio cancelado."));
     });
 
-    xhr.addEventListener("timeout", () => {
-      reject(new Error("O envio demorou demais e atingiu o tempo limite."));
-    });
-
-    xhr.send(item.formData);
+    xhr.send(body);
   });
 }
+
+async function uploadAction(action, body, headers = {}) {
+  return xhrRequest({
+    url: UPLOAD_ENDPOINT,
+    method: "POST",
+    headers: {
+      "x-upload-action": action,
+      ...headers
+    },
+    body
+  });
+}
+
+/* =========================
+UPLOAD MULTIPART R2
+========================= */
+
+async function uploadLargeRom(item) {
+  const file = item.romFile;
+
+  const extension = file.name.toLowerCase().split(".").pop();
+
+  if (extension !== "bin") {
+    throw new Error("O envio em partes é destinado a arquivos BIN grandes.");
+  }
+
+  const slug = slugify(item.name);
+
+  if (!slug) {
+    throw new Error("Não foi possível criar o identificador do jogo.");
+  }
+
+  item.status = "Enviando";
+  item.message = "Preparando envio multipart...";
+  item.progress = 0;
+  renderUploadQueue();
+
+  const initialized = await uploadAction(
+    "init",
+    JSON.stringify({
+      console: item.console,
+      slug,
+      filename: file.name,
+      size: file.size
+    }),
+    {
+      "Content-Type": "application/json"
+    }
+  );
+
+  if (!initialized.key || !initialized.uploadId) {
+    throw new Error("O servidor não retornou os dados do upload.");
+  }
+
+  item.uploadKey = initialized.key;
+  item.uploadId = initialized.uploadId;
+  item.uploadedParts = [];
+
+  const chunkSize = Number(initialized.chunkSize) || CHUNK_SIZE;
+  const totalParts = Math.ceil(file.size / chunkSize);
+
+  let completedBytes = 0;
+
+  for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
+    const start = (partNumber - 1) * chunkSize;
+    const end = Math.min(start + chunkSize, file.size);
+    const chunk = file.slice(start, end);
+
+    item.message = `Enviando parte ${partNumber} de ${totalParts}...`;
+    item.status = "Enviando";
+    renderUploadQueue();
+
+    const result = await xhrRequest({
+      url: UPLOAD_ENDPOINT,
+      method: "POST",
+      headers: {
+        "x-upload-action": "part",
+        "x-upload-key": item.uploadKey,
+        "x-upload-id": item.uploadId,
+        "x-part-number": String(partNumber),
+        "Content-Type": "application/octet-stream"
+      },
+      body: chunk,
+      onProgress: loaded => {
+        const totalSent = Math.min(
+          file.size,
+          completedBytes + loaded
+        );
+
+        item.progress = Math.min(
+          99,
+          Math.floor((totalSent / file.size) * 95)
+        );
+
+        item.message =
+          `Enviando parte ${partNumber}/${totalParts} · ${formatBytes(totalSent)} de ${formatBytes(file.size)}`;
+
+        renderUploadQueue();
+      }
+    });
+
+    if (!result.etag) {
+      throw new Error(`O servidor não confirmou a parte ${partNumber}.`);
+    }
+
+    item.uploadedParts.push({
+      partNumber,
+      etag: result.etag
+    });
+
+    completedBytes += chunk.size;
+
+    item.progress = Math.min(
+      95,
+      Math.floor((completedBytes / file.size) * 95)
+    );
+
+    renderUploadQueue();
+  }
+
+  item.status = "Processando";
+  item.message = "Juntando as partes no armazenamento...";
+  renderUploadQueue();
+
+  const completed = await uploadAction(
+    "complete",
+    JSON.stringify({
+      key: item.uploadKey,
+      uploadId: item.uploadId,
+      parts: item.uploadedParts
+    }),
+    {
+      "Content-Type": "application/json"
+    }
+  );
+
+  if (!completed.ok) {
+    throw new Error("Não foi possível finalizar o arquivo no armazenamento.");
+  }
+
+  item.progress = 97;
+  item.message = "Arquivo armazenado. Preparando publicação...";
+  renderUploadQueue();
+
+  return item.uploadKey;
+}
+
+/* =========================
+PUBLICAR JOGO
+========================= */
+
+async function publishGame(item, romKey = "") {
+  const publishData = new FormData();
+
+  for (const [key, value] of item.formData.entries()) {
+    if (key === "rom") continue;
+
+    publishData.append(key, value);
+  }
+
+  if (romKey) {
+    publishData.append("romKey", romKey);
+  } else {
+    publishData.append("rom", item.romFile);
+  }
+
+  item.status = "Processando";
+  item.progress = Math.max(item.progress, 97);
+  item.message = "Publicando jogo no catálogo...";
+  renderUploadQueue();
+
+  const result = await xhrRequest({
+    url: UPLOAD_ENDPOINT,
+    method: "POST",
+    body: publishData,
+    onProgress: () => {
+      // A publicação pode incluir capa e metadados.
+      // O progresso principal do BIN já foi mostrado acima.
+    }
+  });
+
+  return result;
+}
+
+/* =========================
+UPLOAD COMPLETO
+========================= */
+
+async function uploadGameWithProgress(item) {
+  const isLargeBin =
+    item.romFile.name.toLowerCase().endsWith(".bin") &&
+    item.romFile.size > MULTIPART_LIMIT;
+
+  let romKey = "";
+
+  if (isLargeBin) {
+    romKey = await uploadLargeRom(item);
+  }
+
+  return publishGame(item, romKey);
+}
+
+/* =========================
+PROCESSAR FILA
+========================= */
 
 async function processUploadQueue() {
   if (queueRunning) return;
@@ -1007,13 +1209,9 @@ async function processUploadQueue() {
         const result = await uploadGameWithProgress(item);
 
         item.progress = 100;
-        item.status = "Processando";
-        item.message = "Arquivos enviados. Finalizando publicação...";
-        renderUploadQueue();
-
-        item.pageUrl = result.pageUrl || "";
         item.status = "Publicado";
         item.message = result.message || "Jogo publicado com sucesso!";
+        item.pageUrl = result.pageUrl || "";
 
       } catch (error) {
         item.status = "Erro";
@@ -1076,15 +1274,19 @@ $("#game-form")?.addEventListener("submit", event => {
     }
 
     if (!romFile.name.toLowerCase().endsWith(".bin")) {
-      errorBox.textContent =
-        "Para usar CUE, selecione o arquivo BIN correspondente.";
+      errorBox.textContent = "Para usar CUE, selecione o arquivo BIN correspondente.";
       return;
     }
   }
 
+  if (selectedConsole === "PS1" && romFile.size > MULTIPART_LIMIT &&
+      !romFile.name.toLowerCase().endsWith(".bin")) {
+    errorBox.textContent = "Arquivos grandes do PS1 devem estar no formato BIN.";
+    return;
+  }
+
   if (selectedConsole !== "PS1" && cueFile?.size > 0) {
-    errorBox.textContent =
-      "O arquivo CUE só pode ser usado no PlayStation 1.";
+    errorBox.textContent = "O arquivo CUE só pode ser usado no PlayStation 1.";
     return;
   }
 
