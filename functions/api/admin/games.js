@@ -467,8 +467,8 @@ function createEmulatorIndex({
 
   const safeR2Key = JSON.stringify(r2Key).replace(/</g, "\\u003c");
   const safeCueKey = JSON.stringify(r2CueKey).replace(/</g, "\\u003c");
-  const safeGameName = JSON.stringify(name).replace(/</g, "\\u003c");
   const safeBinFilename = JSON.stringify(binFilename).replace(/</g, "\\u003c");
+  const safeGameName = JSON.stringify(name).replace(/</g, "\\u003c");
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -489,7 +489,6 @@ body{display:flex;flex-direction:column;align-items:center}
 </style>
 </head>
 <body>
-
 <header class="header">
 <h1>${safeName}</h1>
 <p>${safeConsole} • DL RETRO GAMES</p>
@@ -511,6 +510,7 @@ window.EJS_core=${JSON.stringify(core)};
 window.EJS_gameName=${safeGameName};
 window.EJS_pathtodata="https://cdn.emulatorjs.org/stable/data/";
 window.EJS_startOnLoaded=true;
+window.EJS_language="pt-BR";
 
 function showError(message){
   const game=document.getElementById("game");
@@ -533,10 +533,12 @@ async function getRomBlob(key,token){
 
   if(!response.ok){
     let message="Não foi possível carregar um dos arquivos do jogo.";
+
     try{
       const data=await response.json();
       if(data.error)message=data.error;
     }catch(error){}
+
     throw new Error(message);
   }
 
@@ -557,40 +559,44 @@ async function startGame(){
   }
 
   if(r2CueKey){
-    const cueBlob=await getRomBlob(r2CueKey,token);
-    const binBlob=await getRomBlob(r2Key,token);
+    if(!binFilename){
+      throw new Error("Nome do arquivo BIN não configurado.");
+    }
 
-    const originalCue=await cueBlob.text();
+    const [cueBlob,binBlob]=await Promise.all([
+      getRomBlob(r2CueKey,token),
+      getRomBlob(r2Key,token)
+    ]);
 
-    // Confere se o CUE possui uma referência FILE válida.
-    const filePattern=/^([ \\t]*FILE[ \\t]+")[^"]+("[ \\t]+BINARY[ \\t]*)$/im;
-    const match=originalCue.match(filePattern);
+    let cueText=await cueBlob.text();
+
+    // Localiza a linha FILE original do CUE.
+    const filePattern=/^\\s*FILE\\s+"([^"]+)"\\s+BINARY\\s*$/im;
+    const match=cueText.match(filePattern);
 
     if(!match){
       throw new Error("O CUE não possui uma linha FILE válida.");
     }
 
-    // O BIN foi salvo no R2 com o nome sanitizado.
-    // O CUE precisa apontar exatamente para esse nome.
-    const correctedCue=originalCue.replace(
+    // Corrige a referência para o nome real armazenado no R2.
+    cueText=cueText.replace(
       filePattern,
-      "$1"+binFilename+"$2"
+      'FILE "'+binFilename+'" BINARY'
     );
 
     const cueUrl=URL.createObjectURL(
-      new Blob([correctedCue],{type:"text/plain"})
+      new Blob([cueText],{type:"text/plain"})
     );
 
     const binUrl=URL.createObjectURL(binBlob);
 
-    window.EJS_gameUrl=cueUrl;
-
-    // O nome disponibilizado precisa ser igual ao nome
-    // escrito na linha FILE do CUE corrigido.
+    // O BIN é colocado na raiz do sistema de arquivos virtual.
     window.EJS_externalFiles={
-      [binFilename]:binUrl,
       ["/"+binFilename]:binUrl
     };
+
+    // O CUE é carregado como jogo principal.
+    window.EJS_gameUrl=cueUrl;
 
   }else{
     const romBlob=await getRomBlob(r2Key,token);
@@ -598,7 +604,9 @@ async function startGame(){
   }
 
   const loader=document.createElement("script");
+
   loader.src="https://cdn.emulatorjs.org/stable/data/loader.js";
+
   loader.onerror=()=>{
     showError("Erro ao carregar o emulador. Tente novamente.");
   };
@@ -610,7 +618,6 @@ startGame().catch(error=>{
   showError(error.message||"Erro ao iniciar o jogo.");
 });
 </script>
-
 </body>
 </html>`;
 }
@@ -692,7 +699,6 @@ h1{color:#00eaff;font-size:30px}
 </style>
 </head>
 <body>
-
 <div class="container">
 <h1>${safeName}</h1>
 <div class="console">${safeConsole}</div>
@@ -733,10 +739,12 @@ async function downloadProtectedFile(key,filename,token){
 
   if(!response.ok){
     let message="Não foi possível baixar o arquivo.";
+
     try{
       const data=await response.json();
       if(data.error)message=data.error;
     }catch(error){}
+
     throw new Error(message);
   }
 
@@ -794,7 +802,6 @@ if(downloadButton){
   });
 }
 </script>
-
 </body>
 </html>`;
 }
@@ -901,6 +908,7 @@ export async function onRequestPost({ request, env }) {
     const consoleName = normalizeConsole(consoleInput);
 
     const downloadUrl = String(form.get("downloadUrl") || "").trim();
+
     let description = String(form.get("description") || "").trim();
 
     const rom = form.get("rom") || form.get("zip");
