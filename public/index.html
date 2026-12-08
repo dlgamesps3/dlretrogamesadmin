@@ -5,7 +5,80 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DL RETRO GAMES - Administração</title>
   <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .upload-queue {
+      display: grid;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .upload-item {
+      padding: 16px;
+      border: 1px solid rgba(0, 217, 255, 0.25);
+      border-radius: 12px;
+      background: rgba(5, 20, 38, 0.65);
+      overflow-wrap: anywhere;
+    }
+
+    .upload-item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .upload-status {
+      font-size: 13px;
+      font-weight: bold;
+      color: #00d9ff;
+    }
+
+    .upload-item p {
+      margin: 9px 0;
+    }
+
+    .upload-progress-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+
+    .upload-progress-bar {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #008cff, #00e0ff);
+      border-radius: 20px;
+      transition: width 0.2s ease;
+    }
+
+    .upload-message {
+      font-size: 13px;
+      opacity: 0.85;
+    }
+
+    .upload-item a {
+      display: inline-block;
+      margin-top: 8px;
+      color: #00d9ff;
+    }
+
+    .upload-item button {
+      margin-top: 10px;
+    }
+
+    .upload-queue-heading {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+  </style>
 </head>
+
 <body>
 
   <!-- LOGIN -->
@@ -21,8 +94,12 @@
 
       <label>
         Senha
-        <input name="password" type="password"
-          autocomplete="current-password" required>
+        <input
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        >
       </label>
 
       <button class="primary" type="submit">ENTRAR</button>
@@ -64,6 +141,7 @@
       <!-- DASHBOARD -->
       <section data-view="dashboard" class="panel-view">
         <div class="stats-grid">
+
           <article class="stat-card">
             <span>Total de usuários</span>
             <strong id="total">0</strong>
@@ -83,6 +161,7 @@
             <span>Expirados</span>
             <strong id="expired">0</strong>
           </article>
+
         </div>
       </section>
 
@@ -91,8 +170,11 @@
         <div class="panel-card">
           <h2>Gerenciar usuários</h2>
 
-          <input id="search" type="search"
-            placeholder="Pesquisar usuário...">
+          <input
+            id="search"
+            type="search"
+            placeholder="Pesquisar usuário..."
+          >
 
           <div class="table-wrapper">
             <table>
@@ -104,6 +186,7 @@
                   <th>Ações</th>
                 </tr>
               </thead>
+
               <tbody id="users-body"></tbody>
             </table>
           </div>
@@ -200,7 +283,9 @@
       <!-- PUBLICAR JOGO -->
       <section data-view="games" class="panel-view hidden">
         <div class="panel-card">
+
           <h2>🎮 Publicar novo jogo</h2>
+
           <p class="muted">
             O sistema identificará o console e enviará o jogo
             para a pasta correspondente.
@@ -242,6 +327,7 @@
                 rows="3"
                 placeholder="Descrição automática ou personalizada..."
               ></textarea>
+
               <small>Máximo de 150 caracteres.</small>
             </label>
 
@@ -266,6 +352,7 @@
                   accept=".cue"
                 >
               </label>
+
               <small>
                 Selecione o CUE correspondente ao arquivo BIN.
               </small>
@@ -284,33 +371,61 @@
 
             <div id="cover-preview" class="cover-preview hidden">
               <span>Prévia da capa</span>
-              <img id="cover-image" alt="Prévia da capa selecionada">
+
+              <img
+                id="cover-image"
+                alt="Prévia da capa selecionada"
+              >
+
               <button type="button" id="remove-cover">
                 Remover capa
               </button>
             </div>
 
             <button class="primary" type="submit" id="publish-button">
-              PUBLICAR JOGO
+              ADICIONAR À FILA
             </button>
 
             <p id="game-error" class="error" role="alert"></p>
-            <div id="game-result"></div>
+            <div id="game-result" role="status"></div>
 
           </form>
+
+          <!-- FILA DE UPLOADS -->
+          <div class="upload-queue-heading">
+            <h2>📤 Fila de publicações</h2>
+
+            <p class="muted" id="upload-queue-summary">
+              0 na fila · 0 em andamento · 0 publicados · 0 com erro
+            </p>
+          </div>
+
+          <div
+            id="upload-queue"
+            class="upload-queue"
+            aria-live="polite"
+          >
+            <p class="muted">Nenhum jogo na fila de publicação.</p>
+          </div>
+
         </div>
       </section>
 
       <!-- PEDIDOS DE JOGOS -->
       <section data-view="requests" class="panel-view hidden">
         <div class="panel-card">
+
           <h2>📩 Pedidos de jogos</h2>
 
           <p class="muted">
             Veja quais jogos os clientes estão solicitando.
           </p>
 
-          <button class="primary" type="button" id="refresh-requests">
+          <button
+            class="primary"
+            type="button"
+            id="refresh-requests"
+          >
             🔄 Atualizar pedidos
           </button>
 
@@ -328,13 +443,17 @@
                   <th>Status</th>
                 </tr>
               </thead>
+
               <tbody id="requests-body">
                 <tr>
-                  <td colspan="6">Abra esta opção para carregar os pedidos.</td>
+                  <td colspan="6">
+                    Abra esta opção para carregar os pedidos.
+                  </td>
                 </tr>
               </tbody>
             </table>
           </div>
+
         </div>
       </section>
 
