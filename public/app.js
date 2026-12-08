@@ -9,6 +9,10 @@ let users = [];
 let coverPreviewUrl = null;
 let descriptionManuallyEdited = false;
 
+/* =========================
+API
+========================= */
+
 async function api(path, options = {}) {
   const isFormData = options.body instanceof FormData;
 
@@ -46,7 +50,6 @@ function showLogin() {
 
 loginForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
-
   loginError.textContent = "";
 
   const form = new FormData(loginForm);
@@ -152,14 +155,8 @@ async function loadDashboard() {
     users = Array.isArray(data) ? data : (data.users || []);
 
     const total = users.length;
-
-    const vip = users.filter(user =>
-      getPlan(user) === "VIP"
-    ).length;
-
-    const free = users.filter(user =>
-      getPlan(user) !== "VIP"
-    ).length;
+    const vip = users.filter(user => getPlan(user) === "VIP").length;
+    const free = users.filter(user => getPlan(user) !== "VIP").length;
 
     const expired = users.filter(user => {
       const date = user.expiresAt ||
@@ -199,7 +196,6 @@ async function loadUsers() {
     const data = await api("/api/admin/users");
 
     users = Array.isArray(data) ? data : (data.users || []);
-
     renderUsers(users);
 
   } catch (error) {
@@ -218,7 +214,6 @@ async function loadUsers() {
 
 function renderUsers(list) {
   const tbody = $("#users-body");
-
   tbody.innerHTML = "";
 
   if (!list.length) {
@@ -239,7 +234,6 @@ function renderUsers(list) {
       "Não informado";
 
     const row = document.createElement("tr");
-
     const nameCell = document.createElement("td");
 
     if (personName) {
@@ -301,7 +295,6 @@ function renderUsers(list) {
     });
 
     actionsCell.append(toggleButton, renewButton, deleteButton);
-
     row.append(nameCell, planCell, dateCell, actionsCell);
     tbody.appendChild(row);
   });
@@ -371,9 +364,7 @@ async function loadRequests() {
   requestsBody.innerHTML =
     "<tr><td colspan='6'>Carregando pedidos...</td></tr>";
 
-  if (requestsMessage) {
-    requestsMessage.textContent = "";
-  }
+  if (requestsMessage) requestsMessage.textContent = "";
 
   if (refreshRequestsButton) {
     refreshRequestsButton.disabled = true;
@@ -489,7 +480,6 @@ function updateCreationMode() {
 }
 
 userMode?.addEventListener("change", updateCreationMode);
-
 updateCreationMode();
 
 async function copyCredentials(username, password) {
@@ -512,7 +502,6 @@ async function copyCredentials(username, password) {
       temporary.select();
 
       const copied = document.execCommand("copy");
-
       temporary.remove();
 
       if (!copied) throw new Error("Não foi possível copiar.");
@@ -520,7 +509,7 @@ async function copyCredentials(username, password) {
 
     alert("Usuário e senha copiados!");
 
-  } catch (error) {
+  } catch {
     alert("Não foi possível copiar automaticamente. Copie os dados manualmente.");
   }
 }
@@ -561,7 +550,6 @@ function showCreatedUser(result) {
   });
 
   card.append(title, name, username, password, plan, copyButton);
-
   generatedBox.appendChild(card);
 }
 
@@ -705,7 +693,6 @@ async function generateDescription(name, consoleName) {
       if (extract.length < 40) continue;
 
       const sentences = extract.match(/[^.!?]+[.!?]+/g) || [extract];
-
       let summary = "";
 
       for (const sentence of sentences) {
@@ -824,16 +811,238 @@ removeCoverButton?.addEventListener("click", () => {
 });
 
 /* =========================
-PUBLICAR JOGO
+FILA DE UPLOADS
 ========================= */
 
-$("#game-form")?.addEventListener("submit", async event => {
+const uploadQueue = [];
+let queueRunning = false;
+let nextUploadId = 1;
+
+const queueContainer = $("#upload-queue");
+const queueSummary = $("#upload-queue-summary");
+
+function updateQueueSummary() {
+  if (!queueSummary) return;
+
+  const waiting = uploadQueue.filter(item => item.status === "Na fila").length;
+  const uploading = uploadQueue.filter(item =>
+    item.status === "Enviando" || item.status === "Processando"
+  ).length;
+  const completed = uploadQueue.filter(item => item.status === "Publicado").length;
+  const failed = uploadQueue.filter(item => item.status === "Erro").length;
+
+  queueSummary.textContent =
+    `${waiting} na fila · ${uploading} em andamento · ${completed} publicados · ${failed} com erro`;
+}
+
+function renderUploadQueue() {
+  if (!queueContainer) return;
+
+  queueContainer.innerHTML = "";
+
+  if (!uploadQueue.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "Nenhum jogo na fila de publicação.";
+    queueContainer.appendChild(empty);
+    updateQueueSummary();
+    return;
+  }
+
+  uploadQueue.forEach(item => {
+    const card = document.createElement("article");
+    card.className = "upload-item";
+
+    const header = document.createElement("div");
+    header.className = "upload-item-header";
+
+    const title = document.createElement("strong");
+    title.textContent = item.name;
+
+    const status = document.createElement("span");
+    status.className = "upload-status";
+    status.textContent = item.status;
+
+    header.append(title, status);
+
+    const details = document.createElement("p");
+    details.className = "muted";
+    details.textContent = `${item.console} · ${item.progress}%`;
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "upload-progress-track";
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "upload-progress-bar";
+    progressBar.style.width = `${item.progress}%`;
+
+    progressTrack.appendChild(progressBar);
+
+    const message = document.createElement("p");
+    message.className = "upload-message";
+    message.textContent = item.message || "";
+
+    card.append(header, details, progressTrack, message);
+
+    if (item.pageUrl) {
+      const link = document.createElement("a");
+      link.href = item.pageUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Abrir página do jogo";
+      card.appendChild(link);
+    }
+
+    if (item.status === "Erro") {
+      const retryButton = document.createElement("button");
+      retryButton.type = "button";
+      retryButton.textContent = "Tentar novamente";
+
+      retryButton.addEventListener("click", () => {
+        item.status = "Na fila";
+        item.progress = 0;
+        item.message = "Aguardando envio...";
+        item.pageUrl = "";
+        renderUploadQueue();
+        processUploadQueue();
+      });
+
+      card.appendChild(retryButton);
+    }
+
+    queueContainer.appendChild(card);
+  });
+
+  updateQueueSummary();
+}
+
+function addToUploadQueue(formData) {
+  const item = {
+    id: nextUploadId++,
+    name: String(formData.get("name") || "Jogo sem nome"),
+    console: String(formData.get("console") || ""),
+    formData,
+    status: "Na fila",
+    progress: 0,
+    message: "Aguardando envio...",
+    pageUrl: ""
+  };
+
+  uploadQueue.push(item);
+  renderUploadQueue();
+  processUploadQueue();
+}
+
+function uploadGameWithProgress(item) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+
+    xhr.open("POST", "/api/admin/games", true);
+    xhr.withCredentials = true;
+
+    xhr.upload.addEventListener("progress", event => {
+      if (!event.lengthComputable) return;
+
+      item.progress = Math.min(
+        99,
+        Math.round((event.loaded / event.total) * 100)
+      );
+
+      item.status = "Enviando";
+      item.message = "Enviando arquivos para o servidor...";
+      renderUploadQueue();
+    });
+
+    xhr.addEventListener("load", () => {
+      let data = {};
+
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        data = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data);
+      } else {
+        reject(new Error(
+          data.error || `Erro HTTP ${xhr.status}`
+        ));
+      }
+    });
+
+    xhr.addEventListener("error", () => {
+      reject(new Error("Falha de conexão durante o envio."));
+    });
+
+    xhr.addEventListener("abort", () => {
+      reject(new Error("Envio cancelado."));
+    });
+
+    xhr.addEventListener("timeout", () => {
+      reject(new Error("O envio demorou demais e atingiu o tempo limite."));
+    });
+
+    xhr.send(item.formData);
+  });
+}
+
+async function processUploadQueue() {
+  if (queueRunning) return;
+
+  queueRunning = true;
+
+  try {
+    while (true) {
+      const item = uploadQueue.find(entry => entry.status === "Na fila");
+
+      if (!item) break;
+
+      item.status = "Enviando";
+      item.progress = 0;
+      item.message = "Iniciando envio...";
+      renderUploadQueue();
+
+      try {
+        const result = await uploadGameWithProgress(item);
+
+        item.progress = 100;
+        item.status = "Processando";
+        item.message = "Arquivos enviados. Finalizando publicação...";
+        renderUploadQueue();
+
+        item.pageUrl = result.pageUrl || "";
+        item.status = "Publicado";
+        item.message = result.message || "Jogo publicado com sucesso!";
+
+      } catch (error) {
+        item.status = "Erro";
+        item.message = error.message || "Não foi possível publicar o jogo.";
+      }
+
+      renderUploadQueue();
+    }
+
+  } finally {
+    queueRunning = false;
+    renderUploadQueue();
+
+    if (uploadQueue.some(item => item.status === "Na fila")) {
+      processUploadQueue();
+    }
+  }
+}
+
+/* =========================
+ADICIONAR JOGO À FILA
+========================= */
+
+$("#game-form")?.addEventListener("submit", event => {
   event.preventDefault();
 
   const form = event.currentTarget;
   const errorBox = $("#game-error");
   const resultBox = $("#game-result");
-  const button = $("#publish-button");
 
   errorBox.textContent = "";
   resultBox.textContent = "";
@@ -845,19 +1054,20 @@ $("#game-form")?.addEventListener("submit", async event => {
     return;
   }
 
-  if (!formData.get("rom")?.size) {
+  const romFile = formData.get("rom");
+  const coverFile = formData.get("cover");
+  const cueFile = formData.get("cue");
+  const selectedConsole = formData.get("console");
+
+  if (!romFile || !romFile.size) {
     errorBox.textContent = "Selecione o arquivo ROM.";
     return;
   }
 
-  if (!formData.get("cover")?.size) {
+  if (!coverFile || !coverFile.size) {
     errorBox.textContent = "Selecione a capa do jogo.";
     return;
   }
-
-  const selectedConsole = formData.get("console");
-  const romFile = formData.get("rom");
-  const cueFile = formData.get("cue");
 
   if (selectedConsole === "PS1" && cueFile?.size > 0) {
     if (!cueFile.name.toLowerCase().endsWith(".cue")) {
@@ -866,56 +1076,33 @@ $("#game-form")?.addEventListener("submit", async event => {
     }
 
     if (!romFile.name.toLowerCase().endsWith(".bin")) {
-      errorBox.textContent = "Para usar CUE, selecione o arquivo BIN correspondente.";
+      errorBox.textContent =
+        "Para usar CUE, selecione o arquivo BIN correspondente.";
       return;
     }
   }
 
   if (selectedConsole !== "PS1" && cueFile?.size > 0) {
-    errorBox.textContent = "O arquivo CUE só pode ser usado no PlayStation 1.";
+    errorBox.textContent =
+      "O arquivo CUE só pode ser usado no PlayStation 1.";
     return;
   }
 
-  button.disabled = true;
-  button.textContent = "PUBLICANDO...";
+  addToUploadQueue(formData);
 
-  try {
-    const result = await api("/api/admin/games", {
-      method: "POST",
-      body: formData
-    });
+  form.reset();
+  clearCoverPreview();
+  updateCueField();
 
-    resultBox.textContent =
-      result.message || "Jogo publicado com sucesso!";
+  descriptionManuallyEdited = false;
+  descriptionRequest++;
 
-    if (result.pageUrl) {
-      const link = document.createElement("a");
-
-      link.href = result.pageUrl;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "Abrir página do jogo";
-
-      resultBox.appendChild(document.createElement("br"));
-      resultBox.appendChild(link);
-    }
-
-    form.reset();
-    clearCoverPreview();
-    updateCueField();
-    descriptionManuallyEdited = false;
-
-  } catch (error) {
-    errorBox.textContent = `Falha ao publicar: ${error.message}`;
-
-  } finally {
-    button.disabled = false;
-    button.textContent = "PUBLICAR JOGO";
-  }
+  resultBox.textContent = "Jogo adicionado à fila de publicação!";
 });
 
 /* =========================
 INICIAR
 ========================= */
 
+renderUploadQueue();
 checkSession();
