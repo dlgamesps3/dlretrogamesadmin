@@ -1723,3 +1723,206 @@ INICIAR CATÁLOGO
 if (nerdComicList) {
   loadNerdComics();
 }
+/* =====================================================
+   NERD HQS — UPLOAD DE PDFs PARA O R2
+   Integração com o painel administrativo existente
+===================================================== */
+
+(function initNerdHqsPdfUpload() {
+  const comicsView = document.querySelector('[data-view="comics"]');
+
+  if (!comicsView) {
+    console.error("Painel de HQs não encontrado: [data-view='comics']");
+    return;
+  }
+
+  if (document.querySelector("#nerd-hqs-pdf-upload")) return;
+
+  const section = document.createElement("section");
+
+  section.id = "nerd-hqs-pdf-upload";
+
+  section.style.cssText = `
+    margin: 25px 0;
+    padding: 22px;
+    background: #101010;
+    border: 1px solid #333;
+    border-radius: 14px;
+  `;
+
+  section.innerHTML = `
+    <h2 style="color:#00d9ff;margin-top:0">
+      📚 UPLOAD DE HQs EM PDF
+    </h2>
+
+    <p style="color:#aaa">
+      Envie os arquivos PDF das HQs para o armazenamento Nerd HQS.
+    </p>
+
+    <form id="nerd-hqs-pdf-form">
+
+      <label for="nerd-hqs-pdf-files">
+        Selecionar arquivos PDF
+      </label>
+
+      <input
+        id="nerd-hqs-pdf-files"
+        type="file"
+        accept=".pdf,application/pdf"
+        multiple
+        required
+        style="
+          display:block;
+          width:100%;
+          margin:15px 0;
+          padding:12px;
+          background:#080808;
+          border:1px solid #333;
+          border-radius:8px;
+          color:white;
+        "
+      >
+
+      <div
+        id="nerd-hqs-pdf-selected"
+        style="color:#aaa;margin-bottom:15px"
+      >
+        Nenhum arquivo selecionado.
+      </div>
+
+      <button
+        id="nerd-hqs-pdf-submit"
+        type="submit"
+        style="
+          background:#00d9ff;
+          color:#000;
+          padding:12px 20px;
+          border:0;
+          border-radius:8px;
+          font-weight:bold;
+          cursor:pointer;
+        "
+      >
+        ENVIAR PDFs PARA O R2
+      </button>
+
+      <p
+        id="nerd-hqs-pdf-message"
+        style="margin-top:15px"
+      ></p>
+
+      <div id="nerd-hqs-pdf-results"></div>
+
+    </form>
+  `;
+
+  comicsView.appendChild(section);
+
+  const form = section.querySelector("#nerd-hqs-pdf-form");
+  const input = section.querySelector("#nerd-hqs-pdf-files");
+  const selected = section.querySelector("#nerd-hqs-pdf-selected");
+  const message = section.querySelector("#nerd-hqs-pdf-message");
+  const button = section.querySelector("#nerd-hqs-pdf-submit");
+  const results = section.querySelector("#nerd-hqs-pdf-results");
+
+  const MAX_SIZE = 50 * 1024 * 1024;
+
+  input.addEventListener("change", () => {
+    const files = Array.from(input.files || []);
+
+    if (!files.length) {
+      selected.textContent = "Nenhum arquivo selecionado.";
+      return;
+    }
+
+    selected.textContent = files
+      .map(file => `${file.name} (${formatBytes(file.size)})`)
+      .join(" · ");
+  });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    message.textContent = "";
+    results.innerHTML = "";
+
+    const files = Array.from(input.files || []);
+
+    if (!files.length) {
+      message.textContent = "Selecione pelo menos um PDF.";
+      return;
+    }
+
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith(".pdf") ||
+          file.type !== "application/pdf") {
+        message.textContent =
+          `${file.name} não é um arquivo PDF válido.`;
+        return;
+      }
+
+      if (file.size > MAX_SIZE) {
+        message.textContent =
+          `${file.name} ultrapassa o limite de 50 MB.`;
+        return;
+      }
+    }
+
+    const formData = new FormData();
+
+    files.forEach(file => {
+      formData.append("pdfs", file);
+    });
+
+    button.disabled = true;
+    button.textContent = "ENVIANDO PDFs...";
+    message.textContent = "Enviando arquivos para o armazenamento...";
+
+    try {
+      const result = await api("/api/hqs-upload", {
+        method: "POST",
+        body: formData
+      });
+
+      message.style.color = "#00ff88";
+      message.textContent =
+        result.message || "PDFs enviados com sucesso!";
+
+      (result.files || []).forEach(file => {
+        const item = document.createElement("div");
+
+        item.style.cssText = `
+          padding:12px;
+          margin-top:10px;
+          background:#07182b;
+          border:1px solid #00d9ff;
+          border-radius:8px;
+        `;
+
+        const name = document.createElement("strong");
+        name.textContent = file.originalName;
+
+        const status = document.createElement("p");
+        status.textContent = "✅ Armazenado no R2";
+
+        const key = document.createElement("small");
+        key.textContent = `Identificador: ${file.key}`;
+
+        item.append(name, status, key);
+        results.appendChild(item);
+      });
+
+      input.value = "";
+      selected.textContent = "Upload concluído.";
+
+    } catch (error) {
+      message.style.color = "#ff5555";
+      message.textContent = error.message ||
+        "Erro ao enviar os PDFs.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "ENVIAR PDFs PARA O R2";
+    }
+  });
+
+})();
