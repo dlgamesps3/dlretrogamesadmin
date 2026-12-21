@@ -14,7 +14,9 @@ function safeName(name) {
 export async function onRequest({ request, env }) {
   try {
     if (request.method !== "POST") {
-      return json({ error: "Método não permitido." }, 405);
+      return json({
+        error: "Método não permitido."
+      }, 405);
     }
 
     const admin = await requireAdmin(request, env);
@@ -45,7 +47,7 @@ export async function onRequest({ request, env }) {
       }, 400);
     }
 
-    // Validar PDFs
+    // VALIDAR PDFs
     for (const file of files) {
       if (
         file.type !== "application/pdf" ||
@@ -63,7 +65,7 @@ export async function onRequest({ request, env }) {
       }
     }
 
-    // Validar capa
+    // VALIDAR CAPA
     if (cover instanceof File && cover.size > 0) {
       const allowedTypes = [
         "image/jpeg",
@@ -86,33 +88,39 @@ export async function onRequest({ request, env }) {
 
     const results = [];
 
-    // Enviar PDFs para o R2
+    // UPLOAD DOS PDFs PARA O R2
     for (const file of files) {
-      const key = `hqs/${crypto.randomUUID()}-${safeName(file.name)}`;
+      const originalName = file.name;
+
+      const key = `hqs/${crypto.randomUUID()}-${safeName(originalName)}`;
 
       await env.HQS_PDFS.put(key, file.stream(), {
         httpMetadata: {
-          contentType: "application/pdf"
+          contentType: "application/pdf",
+          contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(originalName)}`
         },
         customMetadata: {
-          originalName: file.name,
+          originalName,
           uploadedBy: admin.u || "admin",
           uploadedAt: new Date().toISOString()
         }
       });
 
       results.push({
-        originalName: file.name,
         key,
+        originalName,
+        original_name: originalName,
         size: file.size,
         uploaded: true
       });
     }
 
-    // Enviar capa para o R2
+    // UPLOAD DA CAPA PARA O R2
     let coverResult = null;
 
     if (cover instanceof File && cover.size > 0) {
+      const originalName = cover.name;
+
       const extension = cover.type === "image/png"
         ? "png"
         : cover.type === "image/webp"
@@ -123,24 +131,28 @@ export async function onRequest({ request, env }) {
 
       await env.HQS_PDFS.put(coverKey, cover.stream(), {
         httpMetadata: {
-          contentType: cover.type
+          contentType: cover.type,
+          contentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(originalName)}`
         },
         customMetadata: {
-          originalName: cover.name,
+          originalName,
           uploadedBy: admin.u || "admin",
           uploadedAt: new Date().toISOString()
         }
       });
 
       coverResult = {
-        originalName: cover.name,
         key: coverKey,
+        originalName,
+        original_name: originalName,
         size: cover.size,
         uploaded: true
       };
     }
 
+    // RESPOSTA PARA O APP.JS
     return json({
+      ok: true,
       success: true,
       message: "Upload concluído.",
       files: results,
@@ -149,9 +161,13 @@ export async function onRequest({ request, env }) {
 
   } catch (error) {
     console.error("ERRO HQS UPLOAD:", error);
+    console.error("STACK:", error.stack || "Sem stack disponível");
 
     return json({
-      error: "Falha ao enviar os arquivos. Consulte os logs do Cloudflare."
+      ok: false,
+      success: false,
+      error: "Falha ao enviar os arquivos.",
+      details: error.message || String(error)
     }, 500);
   }
 }
