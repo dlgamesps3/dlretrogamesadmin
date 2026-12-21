@@ -1,5 +1,4 @@
-
-import { requireAdmin, json } from "../_lib/security.js";
+import { requireAdmin, json } from "../../_lib/security.js";
 
 export async function onRequest({ request, env }) {
   try {
