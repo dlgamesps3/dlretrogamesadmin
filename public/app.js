@@ -1307,8 +1307,8 @@ INICIAR
 renderUploadQueue();
 checkSession();
 /* =====================================================
-   NERD HQS — INTEGRAÇÃO COM O PAINEL ADMIN
-   Mantém o DL RETRO GAMES original
+   NERD HQS — CADASTRO E PUBLICAÇÃO INTEGRADOS
+   DL RETRO GAMES + NERD HQS
 ===================================================== */
 
 const nerdComicForm = $("#comic-form");
@@ -1334,10 +1334,19 @@ let nerdComicCoverUrl = null;
 let nerdDescriptionManuallyEdited = false;
 
 /* =========================
-API NERD HQS
+CONFIGURAÇÃO
 ========================= */
 
-async function nerdComicApi(path = "/api/nerd-comics", options = {}) {
+const NERD_HQS_API = "/api/nerd-comics";
+const NERD_HQS_UPLOAD_API = "/api/hqs-upload";
+
+const NERD_HQS_MAX_PDF_SIZE = 50 * 1024 * 1024;
+
+/* =========================
+API
+========================= */
+
+async function nerdComicApi(path = NERD_HQS_API, options = {}) {
   return api(path, options);
 }
 
@@ -1366,7 +1375,7 @@ function detectComicCharacter(title) {
     ["Flash", ["flash"]],
     ["Mulher-Maravilha", ["mulher-maravilha", "wonder woman"]],
     ["Lanterna Verde", ["lanterna verde", "green lantern"]],
-    ["Joker", ["coringa", "joker"]],
+    ["Coringa", ["coringa", "joker"]],
     ["Spawn", ["spawn"]],
     ["Hellboy", ["hellboy"]]
   ];
@@ -1381,20 +1390,85 @@ function detectComicCharacter(title) {
 }
 
 /* =========================
-DESCRIÇÃO AUTOMÁTICA HQ
+IDENTIFICAR EDITORA
+========================= */
+
+function detectComicPublisher(title) {
+  const value = String(title || "").toLowerCase();
+
+  const marvelTerms = [
+    "homem-aranha",
+    "homem aranha",
+    "spider-man",
+    "spiderman",
+    "homem de ferro",
+    "iron man",
+    "hulk",
+    "thor",
+    "vingadores",
+    "avengers",
+    "x-men",
+    "wolverine",
+    "deadpool",
+    "venom",
+    "capitão américa",
+    "capitao america",
+    "pantera negra",
+    "black panther",
+    "doutor estranho",
+    "doctor strange",
+    "quarteto fantástico",
+    "quarteto fantastico",
+    "fantastic four"
+  ];
+
+  const dcTerms = [
+    "batman",
+    "superman",
+    "super-homem",
+    "flash",
+    "mulher-maravilha",
+    "wonder woman",
+    "lanterna verde",
+    "green lantern",
+    "coringa",
+    "joker",
+    "liga da justiça",
+    "liga da justica",
+    "justice league",
+    "aquaman",
+    "darkseid"
+  ];
+
+  if (marvelTerms.some(term => value.includes(term))) {
+    return "Marvel";
+  }
+
+  if (dcTerms.some(term => value.includes(term))) {
+    return "DC Comics";
+  }
+
+  return "";
+}
+
+/* =========================
+GERAR DESCRIÇÃO AUTOMÁTICA
 ========================= */
 
 function generateComicDescription(title, character) {
   const comicTitle = String(title || "").trim();
-  const hero = character || detectComicCharacter(comicTitle);
 
   if (!comicTitle) return "";
+
+  const hero = character || detectComicCharacter(comicTitle);
 
   return `${comicTitle} — uma aventura de ${hero} no universo dos quadrinhos. Explore histórias clássicas, confrontos épicos, personagens inesquecíveis e momentos marcantes que fazem parte da história das HQs.`;
 }
 
 function updateComicAutomaticDescription() {
-  if (!nerdComicDescription || nerdDescriptionManuallyEdited) return;
+  if (!nerdComicDescription || nerdDescriptionManuallyEdited) {
+    return;
+  }
 
   const title = nerdComicTitle?.value.trim();
 
@@ -1408,19 +1482,131 @@ function updateComicAutomaticDescription() {
     generateComicDescription(title, character);
 }
 
+/* =========================
+PREENCHIMENTO AUTOMÁTICO
+========================= */
+
+nerdComicTitle?.addEventListener("input", () => {
+  const title = nerdComicTitle.value.trim();
+
+  if (!title) return;
+
+  if (nerdComicCharacter && !nerdComicCharacter.value.trim()) {
+    nerdComicCharacter.value = detectComicCharacter(title);
+  }
+
+  if (nerdComicPublisher && !nerdComicPublisher.value.trim()) {
+    nerdComicPublisher.value = detectComicPublisher(title);
+  }
+
+  updateComicAutomaticDescription();
+});
+
 nerdComicTitle?.addEventListener(
   "blur",
   updateComicAutomaticDescription
 );
 
-nerdComicCharacter?.addEventListener(
-  "blur",
-  updateComicAutomaticDescription
-);
+nerdComicCharacter?.addEventListener("input", () => {
+  updateComicAutomaticDescription();
+});
 
 nerdComicDescription?.addEventListener("input", () => {
   nerdDescriptionManuallyEdited = true;
 });
+
+/* =========================
+CAMPO PDF NO FORMULÁRIO HQ
+========================= */
+
+function setupNerdComicPdfField() {
+  if (!nerdComicForm) return null;
+
+  let pdfInput = $("#comic-pdf");
+
+  if (pdfInput) return pdfInput;
+
+  const wrapper = document.createElement("div");
+
+  wrapper.id = "comic-pdf-wrapper";
+
+  wrapper.style.cssText = `
+    margin: 20px 0;
+    padding: 18px;
+    background: #07182b;
+    border: 1px solid #00d9ff;
+    border-radius: 12px;
+  `;
+
+  const label = document.createElement("label");
+
+  label.htmlFor = "comic-pdf";
+  label.textContent = "📚 ARQUIVO PDF DA HQ";
+
+  label.style.cssText = `
+    display: block;
+    margin-bottom: 10px;
+    font-weight: bold;
+    color: #00d9ff;
+  `;
+
+  pdfInput = document.createElement("input");
+
+  pdfInput.id = "comic-pdf";
+  pdfInput.name = "pdf";
+  pdfInput.type = "file";
+  pdfInput.accept = ".pdf,application/pdf";
+  pdfInput.required = true;
+
+  pdfInput.style.cssText = `
+    display: block;
+    width: 100%;
+    padding: 12px;
+    background: #080808;
+    border: 1px solid #333;
+    border-radius: 8px;
+    color: white;
+  `;
+
+  const info = document.createElement("p");
+
+  info.id = "comic-pdf-info";
+  info.textContent = "Selecione o PDF que será vinculado à HQ. Limite de 50 MB.";
+  info.style.cssText = `
+    color: #aaa;
+    font-size: 13px;
+    margin-top: 10px;
+  `;
+
+  wrapper.append(label, pdfInput, info);
+
+  const submitButton =
+    nerdComicForm.querySelector("#comic-submit") ||
+    nerdComicForm.querySelector('button[type="submit"]');
+
+  if (submitButton) {
+    submitButton.before(wrapper);
+  } else {
+    nerdComicForm.appendChild(wrapper);
+  }
+
+  pdfInput.addEventListener("change", () => {
+    const file = pdfInput.files?.[0];
+
+    if (!file) {
+      info.textContent =
+        "Selecione o PDF que será vinculado à HQ. Limite de 50 MB.";
+      return;
+    }
+
+    info.textContent =
+      `${file.name} · ${formatBytes(file.size)}`;
+  });
+
+  return pdfInput;
+}
+
+const nerdComicPdf = setupNerdComicPdfField();
 
 /* =========================
 PRÉVIA DA CAPA HQ
@@ -1459,13 +1645,59 @@ nerdComicCover?.addEventListener("change", () => {
 });
 
 /* =========================
+UPLOAD DO PDF PARA O R2
+========================= */
+
+async function uploadNerdComicPdf(file) {
+  if (!file) {
+    throw new Error("Selecione o PDF da HQ.");
+  }
+
+  if (!file.name.toLowerCase().endsWith(".pdf")) {
+    throw new Error("O arquivo selecionado precisa estar no formato PDF.");
+  }
+
+  if (file.type && file.type !== "application/pdf") {
+    throw new Error("O arquivo selecionado não é um PDF válido.");
+  }
+
+  if (file.size > NERD_HQS_MAX_PDF_SIZE) {
+    throw new Error("O PDF ultrapassa o limite de 50 MB.");
+  }
+
+  const formData = new FormData();
+
+  formData.append("pdfs", file);
+
+  const result = await nerdComicApi(NERD_HQS_UPLOAD_API, {
+    method: "POST",
+    body: formData
+  });
+
+  const uploadedFile = result.files?.[0];
+
+  if (!uploadedFile?.key) {
+    throw new Error(
+      "O upload foi realizado, mas a API não retornou a chave do PDF."
+    );
+  }
+
+  return {
+    key: uploadedFile.key,
+    originalName: uploadedFile.originalName || file.name,
+    url: uploadedFile.url || uploadedFile.publicUrl || ""
+  };
+}
+
+/* =========================
 CARREGAR CATÁLOGO HQ
 ========================= */
 
 async function loadNerdComics() {
   if (!nerdComicList) return;
 
-  nerdComicList.innerHTML = "<p>Carregando catálogo de HQs...</p>";
+  nerdComicList.innerHTML =
+    "<p>Carregando catálogo de HQs...</p>";
 
   if (nerdComicMessage) {
     nerdComicMessage.textContent = "";
@@ -1559,6 +1791,12 @@ function renderNerdComics(list) {
     description.textContent =
       comic.description || "Sem descrição.";
 
+    const pdfStatus = document.createElement("p");
+
+    pdfStatus.textContent = comic.pdf_key
+      ? "📚 PDF vinculado"
+      : "⚠️ PDF não vinculado";
+
     const badges = document.createElement("p");
 
     if (Number(comic.is_classic)) {
@@ -1576,6 +1814,7 @@ function renderNerdComics(list) {
       year,
       issue,
       description,
+      pdfStatus,
       badges
     );
 
@@ -1615,16 +1854,23 @@ nerdComicSearch?.addEventListener("input", () => {
 });
 
 /* =========================
-CADASTRAR HQ
+CADASTRAR E PUBLICAR HQ
 ========================= */
 
 nerdComicForm?.addEventListener("submit", async event => {
   event.preventDefault();
 
-  if (nerdComicError) nerdComicError.textContent = "";
-  if (nerdComicResult) nerdComicResult.textContent = "";
+  if (nerdComicError) {
+    nerdComicError.textContent = "";
+  }
 
-  const submitButton = $("#comic-submit");
+  if (nerdComicResult) {
+    nerdComicResult.textContent = "";
+  }
+
+  const submitButton =
+    $("#comic-submit") ||
+    nerdComicForm.querySelector('button[type="submit"]');
 
   const title = nerdComicTitle?.value.trim();
 
@@ -1632,59 +1878,92 @@ nerdComicForm?.addEventListener("submit", async event => {
     if (nerdComicError) {
       nerdComicError.textContent = "Informe o título da HQ.";
     }
+
+    return;
+  }
+
+  const pdfFile = nerdComicPdf?.files?.[0];
+
+  if (!pdfFile) {
+    if (nerdComicError) {
+      nerdComicError.textContent =
+        "Selecione o PDF da HQ antes de publicar.";
+    }
+
     return;
   }
 
   const formData = new FormData(nerdComicForm);
 
+  const character =
+    String(formData.get("character_name") || "").trim() ||
+    detectComicCharacter(title);
+
+  const publisher =
+    String(formData.get("publisher") || "").trim() ||
+    detectComicPublisher(title);
+
+  const description =
+    String(formData.get("description") || "").trim() ||
+    generateComicDescription(title, character);
+
   const body = {
     title,
-    character_name:
-      String(formData.get("character_name") || "").trim() ||
-      detectComicCharacter(title),
-
-    publisher:
-      String(formData.get("publisher") || "").trim(),
-
+    character_name: character,
+    publisher,
     publication_year:
       String(formData.get("publication_year") || "").trim(),
-
     issue_number:
       String(formData.get("issue_number") || "").trim(),
-
-    description:
-      String(formData.get("description") || "").trim() ||
-      generateComicDescription(title, detectComicCharacter(title)),
-
+    description,
     official_url:
       String(formData.get("official_url") || "").trim(),
-
     is_classic:
       $("#comic-is-classic")?.checked ? 1 : 0,
-
     is_featured:
       $("#comic-is-featured")?.checked ? 1 : 0
   };
 
   if (submitButton) {
     submitButton.disabled = true;
-    submitButton.textContent = "CADASTRANDO HQ...";
+    submitButton.textContent = "ENVIANDO PDF...";
   }
 
   try {
-    await nerdComicApi("/api/nerd-comics", {
+    /*
+      Primeiro envia o PDF para o R2.
+      Depois usa a chave retornada para vincular
+      o arquivo ao registro da HQ no catálogo.
+    */
+
+    const uploadedPdf = await uploadNerdComicPdf(pdfFile);
+
+    body.pdf_key = uploadedPdf.key;
+    body.pdf_original_name = uploadedPdf.originalName;
+
+    if (uploadedPdf.url) {
+      body.pdf_url = uploadedPdf.url;
+    }
+
+    if (submitButton) {
+      submitButton.textContent = "PUBLICANDO HQ...";
+    }
+
+    await nerdComicApi(NERD_HQS_API, {
       method: "POST",
       body: JSON.stringify(body)
     });
 
     if (nerdComicResult) {
+      nerdComicResult.style.color = "#00ff88";
       nerdComicResult.textContent =
-        "HQ cadastrada com sucesso no NERD HQS!";
+        "HQ cadastrada e publicada! PDF enviado e vinculado ao registro.";
     }
 
     nerdComicForm.reset();
 
     nerdDescriptionManuallyEdited = false;
+
     clearNerdComicCoverPreview();
 
     await loadNerdComics();
@@ -1694,10 +1973,16 @@ nerdComicForm?.addEventListener("submit", async event => {
       nerdComicError.textContent = error.message;
     }
 
+    if (nerdComicResult) {
+      nerdComicResult.style.color = "#ff5555";
+      nerdComicResult.textContent =
+        "Não foi possível concluir a publicação. Confira a API e tente novamente.";
+    }
+
   } finally {
     if (submitButton) {
       submitButton.disabled = false;
-      submitButton.textContent = "CADASTRAR HQ";
+      submitButton.textContent = "CADASTRAR E PUBLICAR HQ";
     }
   }
 });
@@ -1723,206 +2008,3 @@ INICIAR CATÁLOGO
 if (nerdComicList) {
   loadNerdComics();
 }
-/* =====================================================
-   NERD HQS — UPLOAD DE PDFs PARA O R2
-   Integração com o painel administrativo existente
-===================================================== */
-
-(function initNerdHqsPdfUpload() {
-  const comicsView = document.querySelector('[data-view="comics"]');
-
-  if (!comicsView) {
-    console.error("Painel de HQs não encontrado: [data-view='comics']");
-    return;
-  }
-
-  if (document.querySelector("#nerd-hqs-pdf-upload")) return;
-
-  const section = document.createElement("section");
-
-  section.id = "nerd-hqs-pdf-upload";
-
-  section.style.cssText = `
-    margin: 25px 0;
-    padding: 22px;
-    background: #101010;
-    border: 1px solid #333;
-    border-radius: 14px;
-  `;
-
-  section.innerHTML = `
-    <h2 style="color:#00d9ff;margin-top:0">
-      📚 UPLOAD DE HQs EM PDF
-    </h2>
-
-    <p style="color:#aaa">
-      Envie os arquivos PDF das HQs para o armazenamento Nerd HQS.
-    </p>
-
-    <form id="nerd-hqs-pdf-form">
-
-      <label for="nerd-hqs-pdf-files">
-        Selecionar arquivos PDF
-      </label>
-
-      <input
-        id="nerd-hqs-pdf-files"
-        type="file"
-        accept=".pdf,application/pdf"
-        multiple
-        required
-        style="
-          display:block;
-          width:100%;
-          margin:15px 0;
-          padding:12px;
-          background:#080808;
-          border:1px solid #333;
-          border-radius:8px;
-          color:white;
-        "
-      >
-
-      <div
-        id="nerd-hqs-pdf-selected"
-        style="color:#aaa;margin-bottom:15px"
-      >
-        Nenhum arquivo selecionado.
-      </div>
-
-      <button
-        id="nerd-hqs-pdf-submit"
-        type="submit"
-        style="
-          background:#00d9ff;
-          color:#000;
-          padding:12px 20px;
-          border:0;
-          border-radius:8px;
-          font-weight:bold;
-          cursor:pointer;
-        "
-      >
-        ENVIAR PDFs PARA O R2
-      </button>
-
-      <p
-        id="nerd-hqs-pdf-message"
-        style="margin-top:15px"
-      ></p>
-
-      <div id="nerd-hqs-pdf-results"></div>
-
-    </form>
-  `;
-
-  comicsView.appendChild(section);
-
-  const form = section.querySelector("#nerd-hqs-pdf-form");
-  const input = section.querySelector("#nerd-hqs-pdf-files");
-  const selected = section.querySelector("#nerd-hqs-pdf-selected");
-  const message = section.querySelector("#nerd-hqs-pdf-message");
-  const button = section.querySelector("#nerd-hqs-pdf-submit");
-  const results = section.querySelector("#nerd-hqs-pdf-results");
-
-  const MAX_SIZE = 50 * 1024 * 1024;
-
-  input.addEventListener("change", () => {
-    const files = Array.from(input.files || []);
-
-    if (!files.length) {
-      selected.textContent = "Nenhum arquivo selecionado.";
-      return;
-    }
-
-    selected.textContent = files
-      .map(file => `${file.name} (${formatBytes(file.size)})`)
-      .join(" · ");
-  });
-
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    message.textContent = "";
-    results.innerHTML = "";
-
-    const files = Array.from(input.files || []);
-
-    if (!files.length) {
-      message.textContent = "Selecione pelo menos um PDF.";
-      return;
-    }
-
-    for (const file of files) {
-      if (!file.name.toLowerCase().endsWith(".pdf") ||
-          file.type !== "application/pdf") {
-        message.textContent =
-          `${file.name} não é um arquivo PDF válido.`;
-        return;
-      }
-
-      if (file.size > MAX_SIZE) {
-        message.textContent =
-          `${file.name} ultrapassa o limite de 50 MB.`;
-        return;
-      }
-    }
-
-    const formData = new FormData();
-
-    files.forEach(file => {
-      formData.append("pdfs", file);
-    });
-
-    button.disabled = true;
-    button.textContent = "ENVIANDO PDFs...";
-    message.textContent = "Enviando arquivos para o armazenamento...";
-
-    try {
-      const result = await api("/api/hqs-upload", {
-        method: "POST",
-        body: formData
-      });
-
-      message.style.color = "#00ff88";
-      message.textContent =
-        result.message || "PDFs enviados com sucesso!";
-
-      (result.files || []).forEach(file => {
-        const item = document.createElement("div");
-
-        item.style.cssText = `
-          padding:12px;
-          margin-top:10px;
-          background:#07182b;
-          border:1px solid #00d9ff;
-          border-radius:8px;
-        `;
-
-        const name = document.createElement("strong");
-        name.textContent = file.originalName;
-
-        const status = document.createElement("p");
-        status.textContent = "✅ Armazenado no R2";
-
-        const key = document.createElement("small");
-        key.textContent = `Identificador: ${file.key}`;
-
-        item.append(name, status, key);
-        results.appendChild(item);
-      });
-
-      input.value = "";
-      selected.textContent = "Upload concluído.";
-
-    } catch (error) {
-      message.style.color = "#ff5555";
-      message.textContent = error.message ||
-        "Erro ao enviar os PDFs.";
-    } finally {
-      button.disabled = false;
-      button.textContent = "ENVIAR PDFs PARA O R2";
-    }
-  });
-
-})();
