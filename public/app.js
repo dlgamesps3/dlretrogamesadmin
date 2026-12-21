@@ -1307,7 +1307,546 @@ INICIAR
 renderUploadQueue();
 checkSession();
 /* =====================================================
-   NERD HQS — UPLOAD MULTICAPÍTULOS COM PROGRESSO REAL
+   NERD HQS — CADASTRO AUTOMÁTICO E MULTICAPÍTULOS
+   DL RETRO GAMES + NERD HQS
+===================================================== */
+
+const nerdComicForm = $("#comic-form");
+const nerdComicList = $("#comics-list");
+const nerdComicSearch = $("#comic-search");
+const nerdComicError = $("#comic-error");
+const nerdComicResult = $("#comic-result");
+const nerdComicMessage = $("#comics-message");
+
+const nerdComicTitle = $("#comic-title");
+const nerdComicCharacter = $("#comic-character");
+const nerdComicPublisher = $("#comic-publisher");
+const nerdComicYear = $("#comic-year");
+const nerdComicIssue = $("#comic-issue");
+const nerdComicDescription = $("#comic-description");
+const nerdComicCover = $("#comic-cover");
+const nerdComicCoverPreview = $("#comic-cover-preview");
+const nerdComicCoverImage = $("#comic-cover-image");
+const nerdComicOfficialUrl = $("#comic-official-url");
+
+let nerdComics = [];
+let nerdComicCoverUrl = null;
+let nerdDescriptionManuallyEdited = false;
+let nerdAutoTitle = "";
+let nerdAutoYear = "";
+let nerdAutoIssue = "";
+
+const NERD_HQS_API = "/api/nerd-comics";
+const NERD_HQS_UPLOAD_API = "/api/hqs-upload";
+const NERD_HQS_MAX_PDF_SIZE = 50 * 1024 * 1024;
+
+/* =====================================================
+   API
+===================================================== */
+
+async function nerdComicApi(path = NERD_HQS_API, options = {}) {
+  try {
+    return await api(path, options);
+  } catch (error) {
+    console.error("NERD HQS API ERRO:", {
+      endpoint: path,
+      method: options.method || "GET",
+      error
+    });
+
+    throw error;
+  }
+}
+
+/* =====================================================
+   NORMALIZAR TEXTO
+===================================================== */
+
+function nerdNormalize(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/* =====================================================
+   DETECTAR PERSONAGEM
+===================================================== */
+
+function detectComicCharacter(title) {
+  const value = nerdNormalize(title);
+
+  const characters = [
+    ["Homem-Aranha", ["homem-aranha", "homem aranha", "spider-man", "spiderman"]],
+    ["Homem de Ferro", ["homem de ferro", "iron man", "ironman"]],
+    ["Batman", ["batman", "homem-morcego"]],
+    ["Superman", ["superman", "super-homem"]],
+    ["Thor", ["thor"]],
+    ["Hulk", ["hulk"]],
+    ["Capitão América", ["capitao america", "captain america"]],
+    ["X-Men", ["x-men", "xmen"]],
+    ["Wolverine", ["wolverine"]],
+    ["Deadpool", ["deadpool"]],
+    ["Venom", ["venom"]],
+    ["Doutor Estranho", ["doutor estranho", "doctor strange"]],
+    ["Pantera Negra", ["pantera negra", "black panther"]],
+    ["Quarteto Fantástico", ["quarteto fantastico", "fantastic four"]],
+    ["Flash", ["flash"]],
+    ["Mulher-Maravilha", ["mulher maravilha", "wonder woman"]],
+    ["Lanterna Verde", ["lanterna verde", "green lantern"]],
+    ["Coringa", ["coringa", "joker"]],
+    ["Spawn", ["spawn"]],
+    ["Hellboy", ["hellboy"]],
+    ["Aquaman", ["aquaman"]],
+    ["Daredevil", ["demolidor", "daredevil"]],
+    ["Loki", ["loki"]],
+    ["Justiceiro", ["justiceiro", "punisher"]],
+    ["Constantine", ["constantine"]],
+    ["Sandman", ["sandman"]],
+    ["Sonic", ["sonic"]],
+    ["Invincible", ["invincible", "invencivel"]],
+    ["TMNT", ["tartarugas ninja", "teenage mutant ninja"]],
+    ["Transformers", ["transformers"]],
+    ["Star Wars", ["star wars"]],
+    ["Dragon Ball", ["dragon ball"]],
+    ["Naruto", ["naruto"]],
+    ["One Piece", ["one piece"]],
+    ["Bleach", ["bleach"]],
+    ["My Hero Academia", ["my hero academia", "boku no hero"]],
+    ["Jujutsu Kaisen", ["jujutsu kaisen"]],
+    ["Demon Slayer", ["demon slayer", "kimetsu no yaiba"]]
+  ];
+
+  for (const [character, terms] of characters) {
+    if (terms.some(term => value.includes(nerdNormalize(term)))) {
+      return character;
+    }
+  }
+
+  return "Universo dos Quadrinhos";
+}
+
+/* =====================================================
+   DETECTAR EDITORA
+===================================================== */
+
+function detectComicPublisher(title) {
+  const value = nerdNormalize(title);
+
+  const marvelTerms = [
+    "homem aranha", "spider-man", "spiderman",
+    "homem de ferro", "iron man", "hulk",
+    "thor", "vingadores", "avengers",
+    "x-men", "wolverine", "deadpool",
+    "venom", "capitao america", "pantera negra",
+    "black panther", "doutor estranho",
+    "doctor strange", "quarteto fantastico",
+    "fantastic four", "daredevil", "demolidor",
+    "punisher", "justiceiro", "loki"
+  ];
+
+  const dcTerms = [
+    "batman", "superman", "super-homem",
+    "flash", "mulher maravilha", "wonder woman",
+    "lanterna verde", "green lantern",
+    "coringa", "joker", "liga da justica",
+    "justice league", "aquaman", "darkseid",
+    "constantine", "sandman"
+  ];
+
+  const mangaTerms = [
+    "dragon ball", "naruto", "one piece",
+    "bleach", "jujutsu kaisen", "demon slayer",
+    "my hero academia", "boku no hero",
+    "attack on titan", "shingeki no kyojin",
+    "chainsaw man", "death note"
+  ];
+
+  if (marvelTerms.some(term => value.includes(nerdNormalize(term)))) {
+    return "Marvel";
+  }
+
+  if (dcTerms.some(term => value.includes(nerdNormalize(term)))) {
+    return "DC Comics";
+  }
+
+  if (mangaTerms.some(term => value.includes(nerdNormalize(term)))) {
+    return "Mangá";
+  }
+
+  return "";
+}
+
+/* =====================================================
+   DETECTAR CATEGORIA
+===================================================== */
+
+function detectComicCategory(title) {
+  const value = nerdNormalize(title);
+
+  if (
+    value.includes("manga") ||
+    value.includes("dragon ball") ||
+    value.includes("naruto") ||
+    value.includes("one piece") ||
+    value.includes("jujutsu") ||
+    value.includes("demon slayer")
+  ) {
+    return "Mangá";
+  }
+
+  if (
+    value.includes("batman") ||
+    value.includes("superman") ||
+    value.includes("liga da justica") ||
+    value.includes("wonder woman")
+  ) {
+    return "DC Comics";
+  }
+
+  if (
+    value.includes("spider-man") ||
+    value.includes("homem aranha") ||
+    value.includes("vingadores") ||
+    value.includes("avengers") ||
+    value.includes("x-men") ||
+    value.includes("deadpool")
+  ) {
+    return "Marvel";
+  }
+
+  return "HQ";
+}
+
+/* =====================================================
+   DETECTAR NOME, ANO E EDIÇÃO PELO PDF
+===================================================== */
+
+function detectComicFileInfo(filename) {
+  let name = String(filename || "")
+    .replace(/\.pdf$/i, "")
+    .replace(/[_]/g, " ")
+    .trim();
+
+  let year = "";
+  let issue = "";
+
+  const yearMatch = name.match(/\b(19\d{2}|20\d{2})\b/);
+
+  if (yearMatch) {
+    year = yearMatch[1];
+    name = name.replace(yearMatch[0], "");
+  }
+
+  const issuePatterns = [
+    /(?:cap[ií]tulo|chapter|chap|ed[ií]ç[aã]o|issue|vol|volume|n[º°.]?)\s*[-#:]?\s*(\d+)/i,
+    /(?:^|\s)#(\d+)(?:\s|$)/,
+    /(?:^|\s)(\d{1,4})(?:\s|$)/
+  ];
+
+  for (const pattern of issuePatterns) {
+    const match = name.match(pattern);
+
+    if (match) {
+      issue = match[1];
+      name = name.replace(match[0], " ");
+      break;
+    }
+  }
+
+  name = name
+    .replace(/\b(cbr|cbz|pdf|digital|scan|scans|pt-br|portugues|português)\b/gi, "")
+    .replace(/[()[\]{}]/g, " ")
+    .replace(/[-_.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    title: name,
+    year,
+    issue
+  };
+}
+
+/* =====================================================
+   DESCRIÇÃO AUTOMÁTICA
+===================================================== */
+
+function generateComicDescription(title, character) {
+  if (!title) return "";
+
+  const hero = character || detectComicCharacter(title);
+
+  return `${title} — uma aventura de ${hero} no universo dos quadrinhos. Explore histórias clássicas, confrontos épicos, personagens inesquecíveis e momentos marcantes que fazem parte da história das HQs.`;
+}
+
+function updateComicAutomaticDescription() {
+  if (!nerdComicDescription || nerdDescriptionManuallyEdited) {
+    return;
+  }
+
+  const title = nerdComicTitle?.value.trim();
+
+  if (!title) return;
+
+  const character =
+    nerdComicCharacter?.value.trim() ||
+    detectComicCharacter(title);
+
+  nerdComicDescription.value =
+    generateComicDescription(title, character);
+}
+
+/* =====================================================
+   PREENCHIMENTO AUTOMÁTICO PELO TÍTULO
+===================================================== */
+
+nerdComicTitle?.addEventListener("input", () => {
+  const title = nerdComicTitle.value.trim();
+
+  if (!title) return;
+
+  if (nerdComicCharacter) {
+    nerdComicCharacter.value = detectComicCharacter(title);
+  }
+
+  if (nerdComicPublisher) {
+    nerdComicPublisher.value = detectComicPublisher(title);
+  }
+
+  if (nerdComicYear && !nerdComicYear.value) {
+    const info = detectComicFileInfo(title);
+    nerdComicYear.value = info.year;
+  }
+
+  const categoryInput = $("#comic-category");
+
+  if (categoryInput) {
+    categoryInput.value = detectComicCategory(title);
+  }
+
+  updateComicAutomaticDescription();
+});
+
+nerdComicCharacter?.addEventListener("input", () => {
+  updateComicAutomaticDescription();
+});
+
+nerdComicDescription?.addEventListener("input", () => {
+  nerdDescriptionManuallyEdited = true;
+});
+
+/* =====================================================
+   CAMPO PDF MULTICAPÍTULOS
+===================================================== */
+
+function setupNerdComicPdfField() {
+  if (!nerdComicForm) return null;
+
+  let pdfInput = $("#comic-pdf");
+
+  if (pdfInput) {
+    pdfInput.multiple = true;
+    pdfInput.accept = ".pdf,application/pdf";
+    return pdfInput;
+  }
+
+  const wrapper = document.createElement("div");
+
+  wrapper.id = "comic-pdf-wrapper";
+
+  wrapper.style.cssText = `
+    margin:20px 0;
+    padding:18px;
+    background:#07182b;
+    border:1px solid #00d9ff;
+    border-radius:12px;
+  `;
+
+  const label = document.createElement("label");
+
+  label.htmlFor = "comic-pdf";
+  label.textContent = "SELECIONAR CAPÍTULOS PDF";
+
+  label.style.cssText = `
+    display:block;
+    margin-bottom:10px;
+    font-weight:bold;
+    color:#00d9ff;
+  `;
+
+  pdfInput = document.createElement("input");
+
+  pdfInput.id = "comic-pdf";
+  pdfInput.name = "pdf";
+  pdfInput.type = "file";
+  pdfInput.accept = ".pdf,application/pdf";
+  pdfInput.multiple = true;
+  pdfInput.required = true;
+
+  pdfInput.style.cssText = `
+    display:block;
+    width:100%;
+    padding:12px;
+    background:#080808;
+    border:1px solid #333;
+    border-radius:8px;
+    color:white;
+  `;
+
+  const info = document.createElement("p");
+
+  info.id = "comic-pdf-info";
+
+  info.textContent =
+    "Selecione vários capítulos PDF de uma vez. Limite de 50 MB por arquivo.";
+
+  info.style.cssText = `
+    color:#aaa;
+    font-size:13px;
+    margin-top:10px;
+  `;
+
+  wrapper.append(label, pdfInput, info);
+
+  const submitButton =
+    nerdComicForm.querySelector("#comic-submit") ||
+    nerdComicForm.querySelector('button[type="submit"]');
+
+  if (submitButton) {
+    submitButton.before(wrapper);
+  } else {
+    nerdComicForm.appendChild(wrapper);
+  }
+
+  pdfInput.addEventListener("change", () => {
+    const files = Array.from(pdfInput.files || []);
+
+    if (!files.length) {
+      info.textContent = "Selecione os capítulos PDF.";
+      return;
+    }
+
+    info.textContent =
+      `${files.length} capítulo(s) selecionado(s): ` +
+      files.map(file => file.name).join(", ");
+
+    const first = detectComicFileInfo(files[0].name);
+
+    if (
+      first.title &&
+      (
+        !nerdComicTitle.value.trim() ||
+        nerdComicTitle.value.trim() === nerdAutoTitle
+      )
+    ) {
+      nerdComicTitle.value = first.title;
+      nerdAutoTitle = first.title;
+    }
+
+    if (
+      first.year &&
+      nerdComicYear &&
+      (
+        !nerdComicYear.value.trim() ||
+        nerdComicYear.value.trim() === nerdAutoYear
+      )
+    ) {
+      nerdComicYear.value = first.year;
+      nerdAutoYear = first.year;
+    }
+
+    if (
+      first.issue &&
+      nerdComicIssue &&
+      (
+        !nerdComicIssue.value.trim() ||
+        nerdComicIssue.value.trim() === nerdAutoIssue
+      )
+    ) {
+      nerdComicIssue.value = first.issue;
+      nerdAutoIssue = first.issue;
+    }
+
+    if (nerdComicTitle.value.trim()) {
+      nerdComicCharacter.value =
+        detectComicCharacter(nerdComicTitle.value);
+
+      nerdComicPublisher.value =
+        detectComicPublisher(nerdComicTitle.value);
+
+      const categoryInput = $("#comic-category");
+
+      if (categoryInput) {
+        categoryInput.value =
+          detectComicCategory(nerdComicTitle.value);
+      }
+
+      updateComicAutomaticDescription();
+    }
+  });
+
+  return pdfInput;
+}
+
+const nerdComicPdf = setupNerdComicPdfField();
+
+/* =====================================================
+   BARRA DE PROGRESSO DO UPLOAD
+===================================================== */
+
+function createNerdUploadProgress() {
+  let box = $("#nerd-upload-progress");
+
+  if (box) return box;
+
+  box = document.createElement("div");
+  box.id = "nerd-upload-progress";
+
+  box.style.cssText = `
+    display:none;
+    margin:20px 0;
+    padding:20px;
+    background:#07182b;
+    border:1px solid #00d9ff;
+    border-radius:12px;
+    color:white;
+    font-family:Arial,sans-serif;
+  `;
+
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px">
+      <strong style="color:#00d9ff">ENVIANDO CAPÍTULOS PDF</strong>
+      <strong id="nerd-upload-percent">0%</strong>
+    </div>
+
+    <div style="width:100%;height:16px;background:#111;border:1px solid #333;border-radius:20px;overflow:hidden">
+      <div id="nerd-upload-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#008cff,#00eaff);transition:width .15s;border-radius:20px"></div>
+    </div>
+
+    <p id="nerd-upload-status" style="margin:12px 0 5px;color:#ccc">
+      Preparando arquivos...
+    </p>
+
+    <p id="nerd-upload-size" style="margin:0;color:#888;font-size:13px">
+      0 MB enviados
+    </p>
+  `;
+
+  const pdfWrapper = $("#comic-pdf-wrapper");
+
+  if (pdfWrapper) {
+    pdfWrapper.after(box);
+  } else if (nerdComicForm) {
+    nerdComicForm.prepend(box);
+  }
+
+  return box;
+}
+
+/* =====================================================
+   UPLOAD MULTICAPÍTULOS COM PROGRESSO REAL
 ===================================================== */
 
 async function uploadNerdComicPdfs(files) {
@@ -1329,61 +1868,14 @@ async function uploadNerdComicPdfs(files) {
     }
   }
 
-  /* =====================================================
-     CRIAR INTERFACE DE PROGRESSO
-  ===================================================== */
-
-  let progressBox = document.querySelector("#nerd-upload-progress");
-
-  if (!progressBox) {
-    progressBox = document.createElement("div");
-    progressBox.id = "nerd-upload-progress";
-
-    progressBox.style.cssText = `
-      display:none;
-      margin:20px 0;
-      padding:20px;
-      background:#07182b;
-      border:1px solid #00d9ff;
-      border-radius:12px;
-      color:white;
-      font-family:Arial,sans-serif;
-    `;
-
-    const pdfWrapper = document.querySelector("#comic-pdf-wrapper");
-
-    if (pdfWrapper) {
-      pdfWrapper.after(progressBox);
-    } else if (nerdComicForm) {
-      nerdComicForm.prepend(progressBox);
-    }
-  }
-
-  progressBox.innerHTML = `
-    <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px">
-      <strong style="color:#00d9ff">ENVIANDO CAPÍTULOS PDF</strong>
-      <strong id="nerd-upload-percent">0%</strong>
-    </div>
-
-    <div style="width:100%;height:16px;background:#111;border:1px solid #333;border-radius:20px;overflow:hidden">
-      <div id="nerd-upload-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#008cff,#00eaff);transition:width .15s;border-radius:20px"></div>
-    </div>
-
-    <p id="nerd-upload-status" style="margin:12px 0 5px;color:#ccc">
-      Preparando arquivos...
-    </p>
-
-    <p id="nerd-upload-size" style="margin:0;color:#888;font-size:13px">
-      0 MB enviados
-    </p>
-  `;
+  const progressBox = createNerdUploadProgress();
 
   progressBox.style.display = "block";
 
-  const percentElement = document.querySelector("#nerd-upload-percent");
-  const barElement = document.querySelector("#nerd-upload-bar");
-  const statusElement = document.querySelector("#nerd-upload-status");
-  const sizeElement = document.querySelector("#nerd-upload-size");
+  const percentElement = $("#nerd-upload-percent");
+  const barElement = $("#nerd-upload-bar");
+  const statusElement = $("#nerd-upload-status");
+  const sizeElement = $("#nerd-upload-size");
 
   const totalSize = files.reduce((sum, file) => sum + file.size, 0);
 
@@ -1401,9 +1893,12 @@ async function uploadNerdComicPdfs(files) {
       `${formatMB(loaded)} de ${formatMB(totalSize)} enviados`;
   }
 
-  /* =====================================================
-     UPLOAD REAL COM XMLHttpRequest
-  ===================================================== */
+  statusElement.style.color = "#ccc";
+
+  statusElement.textContent =
+    `Enviando ${files.length} capítulo(s) para o R2...`;
+
+  updateProgress(0, 0);
 
   const formData = new FormData();
 
@@ -1411,73 +1906,76 @@ async function uploadNerdComicPdfs(files) {
     formData.append("pdfs", file);
   });
 
-  statusElement.textContent =
-    `Enviando ${files.length} capítulo(s) para o R2...`;
+  let result;
 
-  const result = await new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
+  try {
+    result = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
 
-    xhr.open("POST", NERD_HQS_UPLOAD_API, true);
+      xhr.open("POST", NERD_HQS_UPLOAD_API, true);
+      xhr.withCredentials = true;
 
-    xhr.upload.addEventListener("progress", event => {
-      if (!event.lengthComputable) return;
+      xhr.upload.addEventListener("progress", event => {
+        if (!event.lengthComputable) return;
 
-      const percent = (event.loaded / event.total) * 100;
+        const percent = (event.loaded / event.total) * 100;
 
-      updateProgress(percent, Math.min(event.loaded, totalSize));
+        updateProgress(percent, Math.min(event.loaded, totalSize));
 
-      statusElement.textContent =
-        `Enviando ${files.length} capítulo(s)...`;
+        statusElement.textContent =
+          `Enviando ${files.length} capítulo(s)...`;
+      });
+
+      xhr.onload = () => {
+        let response;
+
+        try {
+          response = JSON.parse(xhr.responseText);
+        } catch {
+          reject(
+            new Error(
+              `A API retornou resposta inválida. HTTP ${xhr.status}`
+            )
+          );
+          return;
+        }
+
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(
+            new Error(
+              response.error ||
+              response.message ||
+              `Falha no upload. HTTP ${xhr.status}`
+            )
+          );
+          return;
+        }
+
+        resolve(response);
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Erro de conexão durante o upload dos PDFs."));
+      };
+
+      xhr.onabort = () => {
+        reject(new Error("Upload cancelado."));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("O upload demorou demais e foi interrompido."));
+      };
+
+      xhr.timeout = 0;
+
+      xhr.send(formData);
     });
 
-    xhr.onload = () => {
-      let response;
-
-      try {
-        response = JSON.parse(xhr.responseText);
-      } catch {
-        reject(
-          new Error(
-            `A API retornou uma resposta inválida. HTTP ${xhr.status}`
-          )
-        );
-        return;
-      }
-
-      if (xhr.status < 200 || xhr.status >= 300) {
-        reject(
-          new Error(
-            response.error ||
-            response.message ||
-            `Falha no upload. HTTP ${xhr.status}`
-          )
-        );
-        return;
-      }
-
-      resolve(response);
-    };
-
-    xhr.onerror = () => {
-      reject(new Error("Erro de conexão durante o upload dos PDFs."));
-    };
-
-    xhr.onabort = () => {
-      reject(new Error("Upload cancelado."));
-    };
-
-    xhr.ontimeout = () => {
-      reject(new Error("O upload demorou demais e foi interrompido."));
-    };
-
-    xhr.timeout = 0;
-
-    xhr.send(formData);
-  });
-
-  /* =====================================================
-     VALIDAR RESPOSTA DO R2
-  ===================================================== */
+  } catch (error) {
+    statusElement.style.color = "#ff5555";
+    statusElement.textContent = error.message;
+    throw error;
+  }
 
   if (!Array.isArray(result.files) || !result.files.length) {
     throw new Error("A API não retornou os arquivos enviados.");
@@ -1512,4 +2010,394 @@ async function uploadNerdComicPdfs(files) {
       order: index + 1
     };
   });
+}
+
+/* =====================================================
+   PRÉVIA DA CAPA
+===================================================== */
+
+function clearNerdComicCoverPreview() {
+  if (nerdComicCoverUrl) {
+    URL.revokeObjectURL(nerdComicCoverUrl);
+    nerdComicCoverUrl = null;
+  }
+
+  nerdComicCoverImage?.removeAttribute("src");
+  nerdComicCoverPreview?.classList.add("hidden");
+}
+
+nerdComicCover?.addEventListener("change", () => {
+  const file = nerdComicCover.files?.[0];
+
+  clearNerdComicCoverPreview();
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Selecione uma imagem válida para a capa.");
+    nerdComicCover.value = "";
+    return;
+  }
+
+  nerdComicCoverUrl = URL.createObjectURL(file);
+
+  if (nerdComicCoverImage) {
+    nerdComicCoverImage.src = nerdComicCoverUrl;
+  }
+
+  nerdComicCoverPreview?.classList.remove("hidden");
+});
+
+/* =====================================================
+   CARREGAR CATÁLOGO
+===================================================== */
+
+async function loadNerdComics() {
+  if (!nerdComicList) return;
+
+  nerdComicList.innerHTML =
+    "<p>Carregando catálogo de HQs...</p>";
+
+  if (nerdComicMessage) {
+    nerdComicMessage.textContent = "";
+  }
+
+  try {
+    const data = await nerdComicApi();
+
+    nerdComics = Array.isArray(data)
+      ? data
+      : Array.isArray(data.comics)
+        ? data.comics
+        : [];
+
+    renderNerdComics(nerdComics);
+
+    if (nerdComicMessage) {
+      nerdComicMessage.textContent =
+        `${nerdComics.length} HQ(s) cadastrada(s).`;
+    }
+
+  } catch (error) {
+    nerdComicList.innerHTML = "";
+
+    if (nerdComicMessage) {
+      nerdComicMessage.textContent = error.message;
+    }
+  }
+}
+
+/* =====================================================
+   RENDERIZAR CATÁLOGO
+===================================================== */
+
+function renderNerdComics(list) {
+  if (!nerdComicList) return;
+
+  nerdComicList.innerHTML = "";
+
+  if (!list.length) {
+    nerdComicList.innerHTML =
+      "<p>Nenhuma HQ cadastrada.</p>";
+    return;
+  }
+
+  list.forEach(comic => {
+    const card = document.createElement("article");
+
+    card.className = "comic-admin-card";
+
+    card.style.cssText = `
+      display:grid;
+      grid-template-columns:100px 1fr;
+      gap:16px;
+      padding:16px;
+      margin-bottom:16px;
+      background:#101010;
+      border:1px solid #333;
+      border-radius:12px;
+    `;
+
+    const cover = document.createElement("img");
+
+    cover.src = comic.cover_url || "";
+    cover.alt = comic.title || "Capa da HQ";
+
+    cover.style.cssText = `
+      width:100px;
+      height:145px;
+      object-fit:cover;
+      border-radius:6px;
+    `;
+
+    const content = document.createElement("div");
+
+    const title = document.createElement("h3");
+    title.textContent = comic.title || "HQ sem título";
+
+    const character = document.createElement("p");
+    character.textContent =
+      `Personagem: ${comic.character_name || "Não informado"}`;
+
+    const publisher = document.createElement("p");
+    publisher.textContent =
+      `Editora: ${comic.publisher || "Não informada"}`;
+
+    const year = document.createElement("p");
+    year.textContent =
+      `Ano: ${comic.publication_year || "Não informado"}`;
+
+    const issue = document.createElement("p");
+    issue.textContent =
+      `Edição: ${comic.issue_number || "Não informada"}`;
+
+    const description = document.createElement("p");
+    description.textContent =
+      comic.description || "Sem descrição.";
+
+    const chapters = document.createElement("p");
+
+    chapters.textContent =
+      `Capítulos: ${
+        Array.isArray(comic.pdf_chapters)
+          ? comic.pdf_chapters.length
+          : comic.pdf_key
+            ? 1
+            : 0
+      }`;
+
+    const badges = document.createElement("p");
+
+    if (Number(comic.is_classic)) {
+      badges.textContent += " CLÁSSICO";
+    }
+
+    if (Number(comic.is_featured)) {
+      badges.textContent += " MAIS DESEJADO";
+    }
+
+    content.append(
+      title,
+      character,
+      publisher,
+      year,
+      issue,
+      description,
+      chapters,
+      badges
+    );
+
+    card.append(cover, content);
+
+    nerdComicList.appendChild(card);
+  });
+}
+
+/* =====================================================
+   BUSCA NO CATÁLOGO
+===================================================== */
+
+nerdComicSearch?.addEventListener("input", () => {
+  const query = nerdNormalize(nerdComicSearch.value);
+
+  const filtered = nerdComics.filter(comic => {
+    const fields = [
+      comic.title,
+      comic.character_name,
+      comic.series_name,
+      comic.publisher,
+      comic.publication_year,
+      comic.issue_number,
+      comic.category
+    ];
+
+    return fields.some(field =>
+      nerdNormalize(field).includes(query)
+    );
+  });
+
+  renderNerdComics(filtered);
+});
+
+/* =====================================================
+   CADASTRAR E PUBLICAR HQ
+===================================================== */
+
+nerdComicForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (nerdComicError) {
+    nerdComicError.textContent = "";
+  }
+
+  if (nerdComicResult) {
+    nerdComicResult.textContent = "";
+  }
+
+  const submitButton =
+    $("#comic-submit") ||
+    nerdComicForm.querySelector('button[type="submit"]');
+
+  const title = nerdComicTitle?.value.trim();
+
+  if (!title) {
+    if (nerdComicError) {
+      nerdComicError.textContent = "Informe o título da HQ.";
+    }
+    return;
+  }
+
+  const files = Array.from(nerdComicPdf?.files || []);
+
+  if (!files.length) {
+    if (nerdComicError) {
+      nerdComicError.textContent =
+        "Selecione os capítulos PDF antes de publicar.";
+    }
+    return;
+  }
+
+  const formData = new FormData(nerdComicForm);
+
+  const character =
+    String(formData.get("character_name") || "").trim() ||
+    detectComicCharacter(title);
+
+  const publisher =
+    String(formData.get("publisher") || "").trim() ||
+    detectComicPublisher(title);
+
+  const categoryInput = $("#comic-category");
+
+  const category =
+    categoryInput?.value.trim() ||
+    detectComicCategory(title);
+
+  const info = detectComicFileInfo(files[0].name);
+
+  const description =
+    String(formData.get("description") || "").trim() ||
+    generateComicDescription(title, character);
+
+  const body = {
+    title,
+    series_name: title,
+    character_name: character,
+    publisher,
+    category,
+    publication_year:
+      String(formData.get("publication_year") || "").trim() ||
+      info.year,
+    issue_number:
+      String(formData.get("issue_number") || "").trim() ||
+      info.issue,
+    description,
+    official_url:
+      String(formData.get("official_url") || "").trim(),
+    is_classic:
+      $("#comic-is-classic")?.checked ? 1 : 0,
+    is_featured:
+      $("#comic-is-featured")?.checked ? 1 : 0
+  };
+
+  let etapaPublicacao = "Preparando publicação";
+
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "ENVIANDO CAPÍTULOS...";
+  }
+
+  try {
+    etapaPublicacao = "Enviando PDFs para o R2";
+
+    const uploadedPdfs = await uploadNerdComicPdfs(files);
+
+    body.pdf_chapters = uploadedPdfs;
+    body.pdf_key = uploadedPdfs[0].key;
+    body.pdf_original_name = uploadedPdfs[0].originalName;
+
+    if (uploadedPdfs[0].url) {
+      body.pdf_url = uploadedPdfs[0].url;
+    }
+
+    if (submitButton) {
+      submitButton.textContent = "PUBLICANDO HQ...";
+    }
+
+    etapaPublicacao = "Cadastrando HQ no banco D1";
+
+    await nerdComicApi(NERD_HQS_API, {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+
+    etapaPublicacao = "Finalizando publicação";
+
+    if (nerdComicResult) {
+      nerdComicResult.style.color = "#00ff88";
+      nerdComicResult.textContent =
+        `HQ publicada! ${uploadedPdfs.length} capítulo(s) enviado(s).`;
+    }
+
+    nerdComicForm.reset();
+
+    nerdDescriptionManuallyEdited = false;
+    nerdAutoTitle = "";
+    nerdAutoYear = "";
+    nerdAutoIssue = "";
+
+    clearNerdComicCoverPreview();
+
+    if (nerdComicError) {
+      nerdComicError.textContent = "";
+    }
+
+    await loadNerdComics();
+
+  } catch (error) {
+    console.error("ERRO NA PUBLICAÇÃO:", {
+      etapa: etapaPublicacao,
+      mensagem: error.message,
+      error
+    });
+
+    if (nerdComicError) {
+      nerdComicError.textContent =
+        `${etapaPublicacao}: ${error.message}`;
+    }
+
+    if (nerdComicResult) {
+      nerdComicResult.style.color = "#ff5555";
+      nerdComicResult.textContent =
+        "Não foi possível concluir a publicação.";
+    }
+
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = "CADASTRAR E PUBLICAR HQ";
+    }
+  }
+});
+
+/* =====================================================
+   INTEGRAÇÃO COM MENU
+===================================================== */
+
+const originalOpenPanel = openPanel;
+
+openPanel = function(target) {
+  originalOpenPanel(target);
+
+  if (target === "comics") {
+    loadNerdComics();
+  }
+};
+
+/* =====================================================
+   INICIAR CATÁLOGO
+===================================================== */
+
+if (nerdComicList) {
+  loadNerdComics();
 }
