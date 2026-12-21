@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DL ADMIN - Administração</title>
+  <title>DL RETRO GAMES - Administração</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
@@ -78,7 +78,7 @@
       border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
 
-    /* NERD HQS */
+    /* SEPARAÇÃO DOS SISTEMAS NA LATERAL */
 
     .admin-section-label {
       display: block;
@@ -88,6 +88,8 @@
       font-weight: bold;
       letter-spacing: 2px;
     }
+
+    /* NERD HQS */
 
     .comic-cover-preview {
       max-width: 180px;
@@ -176,28 +178,36 @@
   <div id="app" class="admin-layout hidden">
 
     <aside class="sidebar">
+
       <div class="brand">
         <h2>DL RETRO</h2>
         <span>GAMES ADMIN</span>
       </div>
 
       <nav>
+
+        <!-- DL RETRO GAMES -->
+        <span class="admin-section-label">DL RETRO GAMES</span>
+
         <button class="active" data-panel="dashboard">📊 Dashboard</button>
         <button data-panel="users">👥 Usuários</button>
         <button data-panel="create">➕ Criar usuário</button>
         <button data-panel="games">🎮 Publicar jogo</button>
         <button data-panel="requests">📩 Pedidos de jogos</button>
 
+        <!-- NERD HQS -->
         <span class="admin-section-label">NERD HQS</span>
 
         <button data-panel="comics">📚 Catálogo de HQs</button>
         <button data-panel="comic-create">➕ Cadastrar HQ</button>
         <button data-panel="comic-users">👥 Usuários HQs</button>
+
       </nav>
 
       <button id="logout-button" class="logout-button">
         Sair da conta
       </button>
+
     </aside>
 
     <main class="main-content">
