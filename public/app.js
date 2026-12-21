@@ -1306,3 +1306,420 @@ INICIAR
 
 renderUploadQueue();
 checkSession();
+/* =====================================================
+   NERD HQS — INTEGRAÇÃO COM O PAINEL ADMIN
+   Mantém o DL RETRO GAMES original
+===================================================== */
+
+const nerdComicForm = $("#comic-form");
+const nerdComicList = $("#comics-list");
+const nerdComicSearch = $("#comic-search");
+const nerdComicError = $("#comic-error");
+const nerdComicResult = $("#comic-result");
+const nerdComicMessage = $("#comics-message");
+
+const nerdComicTitle = $("#comic-title");
+const nerdComicCharacter = $("#comic-character");
+const nerdComicPublisher = $("#comic-publisher");
+const nerdComicYear = $("#comic-year");
+const nerdComicIssue = $("#comic-issue");
+const nerdComicDescription = $("#comic-description");
+const nerdComicCover = $("#comic-cover");
+const nerdComicCoverPreview = $("#comic-cover-preview");
+const nerdComicCoverImage = $("#comic-cover-image");
+const nerdComicOfficialUrl = $("#comic-official-url");
+
+let nerdComics = [];
+let nerdComicCoverUrl = null;
+let nerdDescriptionManuallyEdited = false;
+
+/* =========================
+API NERD HQS
+========================= */
+
+async function nerdComicApi(path = "/api/nerd-comics", options = {}) {
+  return api(path, options);
+}
+
+/* =========================
+IDENTIFICAR PERSONAGEM
+========================= */
+
+function detectComicCharacter(title) {
+  const value = String(title || "").toLowerCase();
+
+  const characters = [
+    ["Homem-Aranha", ["homem-aranha", "homem aranha", "spider-man", "spiderman"]],
+    ["Homem de Ferro", ["homem de ferro", "iron man", "ironman"]],
+    ["Batman", ["batman", "homem-morcego"]],
+    ["Superman", ["superman", "super-homem"]],
+    ["Thor", ["thor"]],
+    ["Hulk", ["hulk"]],
+    ["Capitão América", ["capitão américa", "capitao america", "captain america"]],
+    ["X-Men", ["x-men", "xmen"]],
+    ["Wolverine", ["wolverine"]],
+    ["Deadpool", ["deadpool"]],
+    ["Venom", ["venom"]],
+    ["Doutor Estranho", ["doutor estranho", "doctor strange"]],
+    ["Pantera Negra", ["pantera negra", "black panther"]],
+    ["Quarteto Fantástico", ["quarteto fantástico", "quarteto fantastico", "fantastic four"]],
+    ["Flash", ["flash"]],
+    ["Mulher-Maravilha", ["mulher-maravilha", "wonder woman"]],
+    ["Lanterna Verde", ["lanterna verde", "green lantern"]],
+    ["Joker", ["coringa", "joker"]],
+    ["Spawn", ["spawn"]],
+    ["Hellboy", ["hellboy"]]
+  ];
+
+  for (const [character, terms] of characters) {
+    if (terms.some(term => value.includes(term))) {
+      return character;
+    }
+  }
+
+  return "Universo dos Quadrinhos";
+}
+
+/* =========================
+DESCRIÇÃO AUTOMÁTICA HQ
+========================= */
+
+function generateComicDescription(title, character) {
+  const comicTitle = String(title || "").trim();
+  const hero = character || detectComicCharacter(comicTitle);
+
+  if (!comicTitle) return "";
+
+  return `${comicTitle} — uma aventura de ${hero} no universo dos quadrinhos. Explore histórias clássicas, confrontos épicos, personagens inesquecíveis e momentos marcantes que fazem parte da história das HQs.`;
+}
+
+function updateComicAutomaticDescription() {
+  if (!nerdComicDescription || nerdDescriptionManuallyEdited) return;
+
+  const title = nerdComicTitle?.value.trim();
+
+  if (!title) return;
+
+  const character =
+    nerdComicCharacter?.value.trim() ||
+    detectComicCharacter(title);
+
+  nerdComicDescription.value =
+    generateComicDescription(title, character);
+}
+
+nerdComicTitle?.addEventListener(
+  "blur",
+  updateComicAutomaticDescription
+);
+
+nerdComicCharacter?.addEventListener(
+  "blur",
+  updateComicAutomaticDescription
+);
+
+nerdComicDescription?.addEventListener("input", () => {
+  nerdDescriptionManuallyEdited = true;
+});
+
+/* =========================
+PRÉVIA DA CAPA HQ
+========================= */
+
+function clearNerdComicCoverPreview() {
+  if (nerdComicCoverUrl) {
+    URL.revokeObjectURL(nerdComicCoverUrl);
+    nerdComicCoverUrl = null;
+  }
+
+  nerdComicCoverImage?.removeAttribute("src");
+  nerdComicCoverPreview?.classList.add("hidden");
+}
+
+nerdComicCover?.addEventListener("change", () => {
+  const file = nerdComicCover.files?.[0];
+
+  clearNerdComicCoverPreview();
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Selecione uma imagem válida para a capa da HQ.");
+    nerdComicCover.value = "";
+    return;
+  }
+
+  nerdComicCoverUrl = URL.createObjectURL(file);
+
+  if (nerdComicCoverImage) {
+    nerdComicCoverImage.src = nerdComicCoverUrl;
+  }
+
+  nerdComicCoverPreview?.classList.remove("hidden");
+});
+
+/* =========================
+CARREGAR CATÁLOGO HQ
+========================= */
+
+async function loadNerdComics() {
+  if (!nerdComicList) return;
+
+  nerdComicList.innerHTML = "<p>Carregando catálogo de HQs...</p>";
+
+  if (nerdComicMessage) {
+    nerdComicMessage.textContent = "";
+  }
+
+  try {
+    const data = await nerdComicApi();
+
+    nerdComics = Array.isArray(data)
+      ? data
+      : Array.isArray(data.comics)
+        ? data.comics
+        : [];
+
+    renderNerdComics(nerdComics);
+
+    if (nerdComicMessage) {
+      nerdComicMessage.textContent =
+        `${nerdComics.length} HQ(s) cadastrada(s).`;
+    }
+
+  } catch (error) {
+    nerdComicList.innerHTML = "";
+
+    if (nerdComicMessage) {
+      nerdComicMessage.textContent = error.message;
+    }
+  }
+}
+
+/* =========================
+RENDERIZAR CATÁLOGO HQ
+========================= */
+
+function renderNerdComics(list) {
+  if (!nerdComicList) return;
+
+  nerdComicList.innerHTML = "";
+
+  if (!list.length) {
+    nerdComicList.innerHTML =
+      "<p>Nenhuma HQ cadastrada no catálogo.</p>";
+    return;
+  }
+
+  list.forEach(comic => {
+    const card = document.createElement("article");
+
+    card.className = "comic-admin-card";
+
+    card.style.display = "grid";
+    card.style.gridTemplateColumns = "100px 1fr";
+    card.style.gap = "16px";
+    card.style.padding = "16px";
+    card.style.marginBottom = "16px";
+    card.style.background = "#101010";
+    card.style.border = "1px solid #333";
+    card.style.borderRadius = "12px";
+
+    const cover = document.createElement("img");
+
+    cover.src = comic.cover_url || "";
+    cover.alt = comic.title || "Capa da HQ";
+    cover.style.width = "100px";
+    cover.style.height = "145px";
+    cover.style.objectFit = "cover";
+    cover.style.borderRadius = "6px";
+
+    const content = document.createElement("div");
+
+    const title = document.createElement("h3");
+    title.textContent = comic.title || "HQ sem título";
+
+    const character = document.createElement("p");
+    character.textContent =
+      `Personagem: ${comic.character_name || "Não informado"}`;
+
+    const publisher = document.createElement("p");
+    publisher.textContent =
+      `Editora: ${comic.publisher || "Não informada"}`;
+
+    const year = document.createElement("p");
+    year.textContent =
+      `Ano: ${comic.publication_year || "Não informado"}`;
+
+    const issue = document.createElement("p");
+    issue.textContent =
+      `Edição: ${comic.issue_number || "Não informada"}`;
+
+    const description = document.createElement("p");
+    description.textContent =
+      comic.description || "Sem descrição.";
+
+    const badges = document.createElement("p");
+
+    if (Number(comic.is_classic)) {
+      badges.textContent += " ⭐ CLÁSSICO";
+    }
+
+    if (Number(comic.is_featured)) {
+      badges.textContent += " 🔥 MAIS DESEJADO";
+    }
+
+    content.append(
+      title,
+      character,
+      publisher,
+      year,
+      issue,
+      description,
+      badges
+    );
+
+    card.append(cover, content);
+
+    nerdComicList.appendChild(card);
+  });
+}
+
+/* =========================
+BUSCA NO CATÁLOGO HQ
+========================= */
+
+nerdComicSearch?.addEventListener("input", () => {
+  const query = nerdComicSearch.value
+    .toLowerCase()
+    .trim();
+
+  const filtered = nerdComics.filter(comic => {
+    const fields = [
+      comic.title,
+      comic.character_name,
+      comic.series_name,
+      comic.publisher,
+      comic.publication_year,
+      comic.issue_number
+    ];
+
+    return fields.some(field =>
+      String(field || "")
+        .toLowerCase()
+        .includes(query)
+    );
+  });
+
+  renderNerdComics(filtered);
+});
+
+/* =========================
+CADASTRAR HQ
+========================= */
+
+nerdComicForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (nerdComicError) nerdComicError.textContent = "";
+  if (nerdComicResult) nerdComicResult.textContent = "";
+
+  const submitButton = $("#comic-submit");
+
+  const title = nerdComicTitle?.value.trim();
+
+  if (!title) {
+    if (nerdComicError) {
+      nerdComicError.textContent = "Informe o título da HQ.";
+    }
+    return;
+  }
+
+  const formData = new FormData(nerdComicForm);
+
+  const body = {
+    title,
+    character_name:
+      String(formData.get("character_name") || "").trim() ||
+      detectComicCharacter(title),
+
+    publisher:
+      String(formData.get("publisher") || "").trim(),
+
+    publication_year:
+      String(formData.get("publication_year") || "").trim(),
+
+    issue_number:
+      String(formData.get("issue_number") || "").trim(),
+
+    description:
+      String(formData.get("description") || "").trim() ||
+      generateComicDescription(title, detectComicCharacter(title)),
+
+    official_url:
+      String(formData.get("official_url") || "").trim(),
+
+    is_classic:
+      $("#comic-is-classic")?.checked ? 1 : 0,
+
+    is_featured:
+      $("#comic-is-featured")?.checked ? 1 : 0
+  };
+
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "CADASTRANDO HQ...";
+  }
+
+  try {
+    await nerdComicApi("/api/nerd-comics", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+
+    if (nerdComicResult) {
+      nerdComicResult.textContent =
+        "HQ cadastrada com sucesso no NERD HQS!";
+    }
+
+    nerdComicForm.reset();
+
+    nerdDescriptionManuallyEdited = false;
+    clearNerdComicCoverPreview();
+
+    await loadNerdComics();
+
+  } catch (error) {
+    if (nerdComicError) {
+      nerdComicError.textContent = error.message;
+    }
+
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = "CADASTRAR HQ";
+    }
+  }
+});
+
+/* =========================
+INTEGRAÇÃO COM MENU
+========================= */
+
+const originalOpenPanel = openPanel;
+
+openPanel = function(target) {
+  originalOpenPanel(target);
+
+  if (target === "comics") {
+    loadNerdComics();
+  }
+};
+
+/* =========================
+INICIAR CATÁLOGO
+========================= */
+
+if (nerdComicList) {
+  loadNerdComics();
+}
