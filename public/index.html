@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DL RETRO GAMES - Administração</title>
+  <title>DL ADMIN - Administração</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
@@ -76,6 +77,70 @@
       padding-top: 20px;
       border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
+
+    /* NERD HQS */
+
+    .admin-section-label {
+      display: block;
+      margin: 25px 15px 10px;
+      color: #00d9ff;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 2px;
+    }
+
+    .comic-cover-preview {
+      max-width: 180px;
+      margin-top: 15px;
+    }
+
+    .comic-cover-preview img {
+      display: block;
+      width: 100%;
+      border-radius: 10px;
+      object-fit: cover;
+    }
+
+    .comic-card {
+      padding: 16px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(0, 217, 255, 0.25);
+      border-radius: 12px;
+      background: rgba(5, 20, 38, 0.65);
+    }
+
+    .comic-card h3 {
+      margin-top: 0;
+    }
+
+    .comic-card img {
+      max-width: 140px;
+      max-height: 200px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+
+    .comic-card p {
+      overflow-wrap: anywhere;
+    }
+
+    .comic-status {
+      color: #00d9ff;
+      font-weight: bold;
+    }
+
+    .comic-form {
+      display: grid;
+      gap: 15px;
+    }
+
+    .comic-form button {
+      margin-top: 8px;
+    }
+
+    .comic-message {
+      margin-top: 15px;
+    }
   </style>
 </head>
 
@@ -122,6 +187,12 @@
         <button data-panel="create">➕ Criar usuário</button>
         <button data-panel="games">🎮 Publicar jogo</button>
         <button data-panel="requests">📩 Pedidos de jogos</button>
+
+        <span class="admin-section-label">NERD HQS</span>
+
+        <button data-panel="comics">📚 Catálogo de HQs</button>
+        <button data-panel="comic-create">➕ Cadastrar HQ</button>
+        <button data-panel="comic-users">👥 Usuários HQs</button>
       </nav>
 
       <button id="logout-button" class="logout-button">
@@ -165,7 +236,7 @@
         </div>
       </section>
 
-      <!-- USUÁRIOS -->
+      <!-- USUÁRIOS DL RETRO -->
       <section data-view="users" class="panel-view hidden">
         <div class="panel-card">
           <h2>Gerenciar usuários</h2>
@@ -193,7 +264,7 @@
         </div>
       </section>
 
-      <!-- CRIAR USUÁRIO -->
+      <!-- CRIAR USUÁRIO DL RETRO -->
       <section data-view="create" class="panel-view hidden">
         <div class="panel-card">
 
@@ -341,7 +412,6 @@
               >
             </label>
 
-            <!-- CUE EXCLUSIVO DO PS1 -->
             <div id="cue-field" class="hidden">
               <label>
                 Arquivo CUE (opcional)
@@ -391,7 +461,6 @@
 
           </form>
 
-          <!-- FILA DE UPLOADS -->
           <div class="upload-queue-heading">
             <h2>📤 Fila de publicações</h2>
 
@@ -448,6 +517,188 @@
                 <tr>
                   <td colspan="6">
                     Abra esta opção para carregar os pedidos.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- NERD HQS: CATÁLOGO -->
+      <section data-view="comics" class="panel-view hidden">
+        <div class="panel-card">
+
+          <h2>📚 Catálogo Nerd HQs</h2>
+
+          <p class="muted">
+            Gerencie as HQs cadastradas na plataforma.
+          </p>
+
+          <input
+            type="search"
+            id="comic-search"
+            placeholder="Pesquisar HQ por título ou personagem..."
+          >
+
+          <p id="comics-message" role="status"></p>
+
+          <div id="comics-list">
+            <p class="muted">Carregando catálogo...</p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- NERD HQS: CADASTRAR -->
+      <section data-view="comic-create" class="panel-view hidden">
+        <div class="panel-card">
+
+          <h2>➕ Cadastrar HQ</h2>
+
+          <p class="muted">
+            Cadastre informações e capas de HQs autorizadas.
+          </p>
+
+          <form id="comic-form" class="comic-form">
+
+            <label>
+              Título da HQ
+              <input
+                type="text"
+                name="title"
+                id="comic-title"
+                maxlength="150"
+                placeholder="Ex: Homem-Aranha - HQ 01"
+                required
+              >
+            </label>
+
+            <label>
+              Personagem
+              <input
+                type="text"
+                name="character"
+                id="comic-character"
+                maxlength="100"
+                placeholder="Ex: Homem-Aranha"
+              >
+            </label>
+
+            <label>
+              Editora
+              <input
+                type="text"
+                name="publisher"
+                id="comic-publisher"
+                maxlength="100"
+                placeholder="Ex: Marvel"
+              >
+            </label>
+
+            <label>
+              Ano de publicação
+              <input
+                type="number"
+                name="year"
+                id="comic-year"
+                min="1900"
+                max="2100"
+                placeholder="Ex: 2025"
+              >
+            </label>
+
+            <label>
+              Número da edição
+              <input
+                type="text"
+                name="issue"
+                id="comic-issue"
+                maxlength="30"
+                placeholder="Ex: 01"
+              >
+            </label>
+
+            <label>
+              Descrição
+              <textarea
+                name="description"
+                id="comic-description"
+                maxlength="1000"
+                rows="5"
+                placeholder="Resumo da HQ..."
+              ></textarea>
+            </label>
+
+            <label>
+              Capa
+              <input
+                type="file"
+                name="cover"
+                id="comic-cover"
+                accept="image/jpeg,image/png,image/webp"
+              >
+            </label>
+
+            <div id="comic-cover-preview" class="comic-cover-preview hidden">
+              <img id="comic-cover-image" alt="Prévia da capa da HQ">
+            </div>
+
+            <label>
+              Link oficial de leitura (opcional)
+              <input
+                type="url"
+                name="officialUrl"
+                id="comic-official-url"
+                placeholder="https://..."
+              >
+            </label>
+
+            <button class="primary" type="submit" id="comic-submit">
+              CADASTRAR HQ
+            </button>
+
+            <p id="comic-error" class="error" role="alert"></p>
+            <p id="comic-result" class="comic-message" role="status"></p>
+
+          </form>
+        </div>
+      </section>
+
+      <!-- NERD HQS: USUÁRIOS -->
+      <section data-view="comic-users" class="panel-view hidden">
+        <div class="panel-card">
+
+          <h2>👥 Usuários Nerd HQs</h2>
+
+          <p class="muted">
+            Área exclusiva para administrar as contas da plataforma Nerd HQs.
+          </p>
+
+          <input
+            type="search"
+            id="comic-users-search"
+            placeholder="Pesquisar usuário..."
+          >
+
+          <p id="comic-users-message" role="status"></p>
+
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>Usuário</th>
+                  <th>Cadastro</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+
+              <tbody id="comic-users-body">
+                <tr>
+                  <td colspan="4">
+                    Abra esta opção para carregar os usuários.
                   </td>
                 </tr>
               </tbody>
