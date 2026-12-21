@@ -1,17 +1,15 @@
 
-import { requireAdmin, json } from "../../_lib/security.js";
+import { requireAdmin, json } from "../_lib/security.js";
 
 export async function onRequest({ request, env }) {
   try {
-    // Aceita somente GET e POST.
     if (!["GET", "POST"].includes(request.method)) {
       return json({
         error: "Método não permitido.",
-        allowed_methods: ["GET", "POST"]
+        method: request.method
       }, 405);
     }
 
-    // Verifica a sessão do administrador.
     const admin = await requireAdmin(request, env);
 
     if (!admin) {
@@ -20,12 +18,11 @@ export async function onRequest({ request, env }) {
       }, 401);
     }
 
-    // Secret usado somente no servidor.
     const secret = env.NERD_HQS_ADMIN_SECRET;
 
     if (!secret) {
       return json({
-        error: "NERD_HQS_ADMIN_SECRET não configurado no Cloudflare."
+        error: "NERD_HQS_ADMIN_SECRET não configurado."
       }, 500);
     }
 
@@ -38,7 +35,6 @@ export async function onRequest({ request, env }) {
       headers
     };
 
-    // Encaminha os dados do cadastro.
     if (request.method === "POST") {
       const body = await request.text();
 
@@ -52,7 +48,7 @@ export async function onRequest({ request, env }) {
         JSON.parse(body);
       } catch {
         return json({
-          error: "JSON inválido enviado para a API."
+          error: "JSON inválido."
         }, 400);
       }
 
@@ -60,14 +56,13 @@ export async function onRequest({ request, env }) {
       options.body = body;
     }
 
-    // API do Nerd HQS.
-    const destination =
-      "https://nerdhqs.pages.dev/api/comics-admin";
+    const response = await fetch(
+      "https://nerdhqs.pages.dev/api/comics-admin",
+      options
+    );
 
-    const response = await fetch(destination, options);
     const result = await response.text();
 
-    // Mantém o status e a resposta da API original.
     return new Response(result, {
       status: response.status,
       headers: {
@@ -80,7 +75,7 @@ export async function onRequest({ request, env }) {
     console.error("ERRO NERD HQS:", error);
 
     return json({
-      error: "Falha ao conectar com a API Nerd HQS.",
+      error: "Falha ao conectar com Nerd HQS.",
       details: error.message
     }, 500);
   }
