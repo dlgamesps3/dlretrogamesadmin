@@ -1,17 +1,22 @@
+
 import { requireAdmin, json } from "../_lib/security.js";
 
 const MAX_PDF_SIZE = 50 * 1024 * 1024;
+const MAX_COVER_SIZE = 5 * 1024 * 1024;
+
+function safeName(name) {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]/g, "-");
+}
 
 export async function onRequest({ request, env }) {
   try {
-    // Somente POST
     if (request.method !== "POST") {
-      return json({
-        error: "Método não permitido."
-      }, 405);
+      return json({ error: "Método não permitido." }, 405);
     }
 
-    // Validar sessão real do administrador
     const admin = await requireAdmin(request, env);
 
     if (!admin) {
@@ -20,27 +25,27 @@ export async function onRequest({ request, env }) {
       }, 401);
     }
 
-    // Verificar bucket R2
     if (!env.HQS_PDFS) {
       return json({
         error: "Bucket HQS_PDFS não configurado no Cloudflare."
       }, 500);
     }
 
-    // Receber formulário
     const form = await request.formData();
 
     const files = form.getAll("pdfs").filter(
       item => item instanceof File && item.size > 0
     );
 
-    if (!files.length) {
+    const cover = form.get("cover");
+
+    if (!files.length && !(cover instanceof File && cover.size > 0)) {
       return json({
-        error: "Selecione pelo menos um PDF."
+        error: "Selecione uma capa ou pelo menos um PDF."
       }, 400);
     }
 
-    // Validar todos os arquivos antes de enviar
+    // Validar PDFs
     for (const file of files) {
       if (
         file.type !== "application/pdf" ||
@@ -58,16 +63,32 @@ export async function onRequest({ request, env }) {
       }
     }
 
+    // Validar capa
+    if (cover instanceof File && cover.size > 0) {
+      const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ];
+
+      if (!allowedTypes.includes(cover.type)) {
+        return json({
+          error: "A capa deve ser JPG, PNG ou WEBP."
+        }, 400);
+      }
+
+      if (cover.size > MAX_COVER_SIZE) {
+        return json({
+          error: "A capa ultrapassa o limite de 5 MB."
+        }, 413);
+      }
+    }
+
     const results = [];
 
-    // Upload dos PDFs para o R2
+    // Enviar PDFs para o R2
     for (const file of files) {
-      const safeName = file.name
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9._-]/g, "-");
-
-      const key = `hqs/${crypto.randomUUID()}-${safeName}`;
+      const key = `hqs/${crypto.randomUUID()}-${safeName(file.name)}`;
 
       await env.HQS_PDFS.put(key, file.stream(), {
         httpMetadata: {
@@ -88,17 +109,49 @@ export async function onRequest({ request, env }) {
       });
     }
 
+    // Enviar capa para o R2
+    let coverResult = null;
+
+    if (cover instanceof File && cover.size > 0) {
+      const extension = cover.type === "image/png"
+        ? "png"
+        : cover.type === "image/webp"
+          ? "webp"
+          : "jpg";
+
+      const coverKey = `covers/${crypto.randomUUID()}.${extension}`;
+
+      await env.HQS_PDFS.put(coverKey, cover.stream(), {
+        httpMetadata: {
+          contentType: cover.type
+        },
+        customMetadata: {
+          originalName: cover.name,
+          uploadedBy: admin.u || "admin",
+          uploadedAt: new Date().toISOString()
+        }
+      });
+
+      coverResult = {
+        originalName: cover.name,
+        key: coverKey,
+        size: cover.size,
+        uploaded: true
+      };
+    }
+
     return json({
       success: true,
-      message: `${results.length} PDF(s) enviado(s) para o R2.`,
-      files: results
+      message: "Upload concluído.",
+      files: results,
+      cover: coverResult
     });
 
   } catch (error) {
     console.error("ERRO HQS UPLOAD:", error);
 
     return json({
-      error: "Falha ao enviar os PDFs. Consulte os logs do Cloudflare."
+      error: "Falha ao enviar os arquivos. Consulte os logs do Cloudflare."
     }, 500);
   }
 }
