@@ -2760,3 +2760,236 @@ renderNerdComicUploadQueue();
 if (nerdComicList) {
   loadNerdComics();
 }
+
+/* =====================================================
+NERD HQS — GERENCIAMENTO DE USUÁRIOS
+APROVAR, BLOQUEAR E PESQUISAR CONTAS
+===================================================== */
+
+const nerdUsersBody = $("#comic-users-body");
+const nerdUsersSearch = $("#comic-users-search");
+const nerdUsersMessage = $("#comic-users-message");
+
+let nerdUsersList = [];
+let nerdUsersLoaded = false;
+let nerdUsersLoading = false;
+
+/* =====================================================
+CARREGAR USUÁRIOS DA API
+===================================================== */
+
+async function loadNerdUsers(force = false) {
+  if (!nerdUsersBody || nerdUsersLoading) return;
+
+  if (nerdUsersLoaded && !force) {
+    renderNerdUsers();
+    return;
+  }
+
+  nerdUsersLoading = true;
+
+  if (nerdUsersMessage) {
+    nerdUsersMessage.textContent = "Carregando usuários...";
+  }
+
+  nerdUsersBody.innerHTML = `
+    <tr>
+      <td colspan="5">Carregando usuários...</td>
+    </tr>
+  `;
+
+  try {
+    const data = await api("/api/nerd-users", {
+      method: "GET"
+    });
+
+    nerdUsersList = Array.isArray(data.users)
+      ? data.users
+      : [];
+
+    nerdUsersLoaded = true;
+
+    renderNerdUsers();
+
+    if (nerdUsersMessage) {
+      nerdUsersMessage.textContent =
+        `${nerdUsersList.length} usuário(s) cadastrado(s).`;
+    }
+
+  } catch (error) {
+    nerdUsersBody.innerHTML = `
+      <tr>
+        <td colspan="5">Erro ao carregar usuários.</td>
+      </tr>
+    `;
+
+    if (nerdUsersMessage) {
+      nerdUsersMessage.textContent =
+        error.message || "Erro ao carregar usuários.";
+    }
+
+  } finally {
+    nerdUsersLoading = false;
+  }
+}
+
+/* =====================================================
+RENDERIZAR TABELA
+===================================================== */
+
+function renderNerdUsers() {
+  if (!nerdUsersBody) return;
+
+  const query = nerdNormalize(
+    nerdUsersSearch?.value || ""
+  );
+
+  const filtered = nerdUsersList.filter(user => {
+    return nerdNormalize(user.email).includes(query);
+  });
+
+  nerdUsersBody.innerHTML = "";
+
+  if (!filtered.length) {
+    nerdUsersBody.innerHTML = `
+      <tr>
+        <td colspan="5">Nenhum usuário encontrado.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  filtered.forEach(user => {
+    const tr = document.createElement("tr");
+
+    const email = document.createElement("td");
+    email.textContent = user.email || "";
+
+    const created = document.createElement("td");
+    created.textContent = user.created_at
+      ? new Date(user.created_at).toLocaleString("pt-BR")
+      : "Não informado";
+
+    const status = document.createElement("td");
+
+    if (user.status === "approved") {
+      status.textContent = "Aprovado";
+      status.style.color = "#00ff88";
+    } else if (user.status === "blocked") {
+      status.textContent = "Bloqueado";
+      status.style.color = "#ff5555";
+    } else {
+      status.textContent = "Pendente";
+      status.style.color = "#ffaa00";
+    }
+
+    const actions = document.createElement("td");
+
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.textContent = "Aprovar";
+    approve.disabled = user.status === "approved";
+
+    approve.addEventListener("click", () => {
+      changeNerdUserStatus(user.id, "approved");
+    });
+
+    const block = document.createElement("button");
+    block.type = "button";
+    block.textContent = "Bloquear";
+    block.disabled = user.status === "blocked";
+
+    block.addEventListener("click", () => {
+      changeNerdUserStatus(user.id, "blocked");
+    });
+
+    const pending = document.createElement("button");
+    pending.type = "button";
+    pending.textContent = "Pendente";
+    pending.disabled = user.status === "pending";
+
+    pending.addEventListener("click", () => {
+      changeNerdUserStatus(user.id, "pending");
+    });
+
+    actions.append(approve, block, pending);
+
+    tr.append(email, created, status, actions);
+
+    nerdUsersBody.appendChild(tr);
+  });
+}
+
+/* =====================================================
+ALTERAR STATUS DA CONTA
+===================================================== */
+
+async function changeNerdUserStatus(userId, status) {
+  const messages = {
+    approved: "Deseja aprovar esta conta?",
+    blocked: "Deseja bloquear esta conta?",
+    pending: "Deseja voltar esta conta para pendente?"
+  };
+
+  if (!confirm(messages[status])) {
+    return;
+  }
+
+  if (nerdUsersMessage) {
+    nerdUsersMessage.textContent = "Atualizando conta...";
+  }
+
+  try {
+    const result = await api("/api/nerd-users", {
+      method: "POST",
+      body: JSON.stringify({
+        userId,
+        status
+      })
+    });
+
+    if (nerdUsersMessage) {
+      nerdUsersMessage.textContent =
+        result.message || "Conta atualizada.";
+    }
+
+    await loadNerdUsers(true);
+
+  } catch (error) {
+    if (nerdUsersMessage) {
+      nerdUsersMessage.textContent =
+        error.message || "Erro ao atualizar conta.";
+    }
+  }
+}
+
+/* =====================================================
+PESQUISA DE USUÁRIOS
+===================================================== */
+
+nerdUsersSearch?.addEventListener("input", () => {
+  renderNerdUsers();
+});
+
+/* =====================================================
+INTEGRAÇÃO COM OPENPANEL EXISTENTE
+===================================================== */
+
+const nerdUsersOriginalOpenPanel = openPanel;
+
+openPanel = function(target) {
+  nerdUsersOriginalOpenPanel(target);
+
+  if (target === "comic-users") {
+    loadNerdUsers();
+  }
+};
+
+/* =====================================================
+INICIAR
+===================================================== */
+
+if (nerdUsersBody) {
+  loadNerdUsers();
+}
+
