@@ -1,87 +1,32 @@
 
-const ADMIN_USER_ID = "39e55034-c1a5-4c79-9255-276e238b1685";
+import {
+  requireAdmin,
+  json
+} from "../../_lib/security.js";
 
-function json(data, status = 200) {
-  return Response.json(data, {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store"
-    }
-  });
+/* BANCO DE DADOS DO NERD HQS */
+
+function getNerdDB(env) {
+  return env.NERD_DB;
 }
 
-async function verifyAdmin(request, env) {
-  const cookie = request.headers.get("Cookie") || "";
+/* VALIDAR ADMINISTRADOR */
 
-  const tokens = cookie
-    .split(";")
-    .map(item => item.trim().split("=").slice(1).join("="))
-    .filter(Boolean);
+async function checkAdmin(request, env) {
+  const session = await requireAdmin(request, env);
 
-  for (const token of tokens) {
-    const session = await env.DB.prepare(`
-      SELECT users.id
-      FROM sessions
-      JOIN users ON users.id = sessions.user_id
-      WHERE sessions.token = ?
-        AND sessions.expires_at > datetime('now')
-        AND users.status = 'approved'
-      LIMIT 1
-    `).bind(token).first();
-
-    if (session && session.id === ADMIN_USER_ID) {
-      return true;
-    }
+  if (!session || session.u !== env.ADMIN_USERNAME) {
+    return false;
   }
 
-  return false;
+  return true;
 }
+
+/* LISTAR USUÁRIOS */
 
 export async function onRequestGet({ request, env }) {
   try {
-    const admin = await verifyAdmin(request, env);
-
-    if (!admin) {
-      return json({
-        ok: false,
-        error: "Acesso negado. Sessão administrativa não reconhecida.",
-        diagnostic: "ADMIN_NOT_AUTHENTICATED"
-      }, 403);
-    }
-
-    const count = await env.DB.prepare(`
-      SELECT COUNT(*) AS total
-      FROM users
-    `).first();
-
-    const result = await env.DB.prepare(`
-      SELECT id, email, status, created_at
-      FROM users
-      ORDER BY created_at DESC
-    `).all();
-
-    return json({
-      ok: true,
-      diagnostic: "DATABASE_CONNECTED",
-      total: count?.total || 0,
-      users: result.results || []
-    });
-
-  } catch (error) {
-    console.error("Erro ao listar usuários:", error);
-
-    return json({
-      ok: false,
-      error: "Erro ao consultar o banco de usuários.",
-      diagnostic: "DATABASE_QUERY_ERROR"
-    }, 500);
-  }
-}
-
-export async function onRequestPost({ request, env }) {
-  try {
-    const admin = await verifyAdmin(request, env);
+    const admin = await checkAdmin(request, env);
 
     if (!admin) {
       return json({
@@ -90,7 +35,63 @@ export async function onRequestPost({ request, env }) {
       }, 403);
     }
 
+    const DB = getNerdDB(env);
+
+    if (!DB) {
+      return json({
+        ok: false,
+        error: "Banco do Nerd HQS não configurado.",
+        diagnostic: "NERD_DB_MISSING"
+      }, 500);
+    }
+
+    const result = await DB.prepare(`
+      SELECT id, email, status, created_at
+      FROM users
+      ORDER BY created_at DESC
+    `).all();
+
+    return json({
+      ok: true,
+      total: result.results.length,
+      users: result.results
+    });
+
+  } catch (error) {
+    console.error("NERD USERS GET:", error);
+
+    return json({
+      ok: false,
+      error: "Erro ao consultar usuários.",
+      diagnostic: error.message
+    }, 500);
+  }
+}
+
+/* ALTERAR STATUS */
+
+export async function onRequestPost({ request, env }) {
+  try {
+    const admin = await checkAdmin(request, env);
+
+    if (!admin) {
+      return json({
+        ok: false,
+        error: "Acesso negado."
+      }, 403);
+    }
+
+    const DB = getNerdDB(env);
+
+    if (!DB) {
+      return json({
+        ok: false,
+        error: "Banco do Nerd HQS não configurado."
+      }, 500);
+    }
+
     const body = await request.json();
+
     const userId = body.userId;
     const status = body.status;
 
@@ -104,14 +105,7 @@ export async function onRequestPost({ request, env }) {
       }, 400);
     }
 
-    if (userId === ADMIN_USER_ID) {
-      return json({
-        ok: false,
-        error: "Não é possível alterar o administrador."
-      }, 403);
-    }
-
-    const result = await env.DB.prepare(`
+    const result = await DB.prepare(`
       UPDATE users
       SET status = ?
       WHERE id = ?
@@ -125,7 +119,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     if (status === "blocked") {
-      await env.DB.prepare(`
+      await DB.prepare(`
         DELETE FROM sessions
         WHERE user_id = ?
       `).bind(userId).run();
@@ -133,16 +127,16 @@ export async function onRequestPost({ request, env }) {
 
     return json({
       ok: true,
-      message: "Status atualizado com sucesso.",
-      status
+      message: "Status atualizado com sucesso."
     });
 
   } catch (error) {
-    console.error("Erro ao atualizar usuário:", error);
+    console.error("NERD USERS POST:", error);
 
     return json({
       ok: false,
-      error: "Erro ao atualizar usuário."
+      error: "Erro ao atualizar usuário.",
+      diagnostic: error.message
     }, 500);
   }
 }
