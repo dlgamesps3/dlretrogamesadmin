@@ -2,7 +2,7 @@
 import {
   requireAdmin,
   json
-} from "../../_lib/security.js";
+} from "../_lib/security.js";
 
 /* BANCO DE DADOS DO NERD HQS */
 
