@@ -91,6 +91,10 @@ export async function verifyPassword(password, stored) {
 /* SESSÃO DO ADMINISTRADOR */
 
 export async function createSession(env, username) {
+  if (!env.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET não configurado.");
+  }
+
   const payload = b64url(
     enc.encode(JSON.stringify({
       u: username,
@@ -104,6 +108,8 @@ export async function createSession(env, username) {
 }
 
 export async function readSession(request, env) {
+  if (!env.SESSION_SECRET) return null;
+
   const cookie = request.headers.get("Cookie") || "";
   const match = cookie.match(
     new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`)
@@ -126,13 +132,22 @@ export async function readSession(request, env) {
       diff |= got[i] ^ expected[i];
     }
 
-    if (diff) return null;
+    if (diff !== 0) return null;
 
     const data = JSON.parse(
       new TextDecoder().decode(fromB64url(payload))
     );
 
-    return data.exp > Date.now() ? data : null;
+    if (
+      typeof data.u !== "string" ||
+      !data.u ||
+      typeof data.exp !== "number" ||
+      data.exp <= Date.now()
+    ) {
+      return null;
+    }
+
+    return data;
   } catch {
     return null;
   }
@@ -210,9 +225,10 @@ export function clearCookie() {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`;
 }
 
+/* PROTEÇÃO DAS ROTAS ADMINISTRATIVAS */
+
 export async function requireAdmin(request, env) {
   if (
-    !env.DB ||
     !env.SESSION_SECRET ||
     !env.ADMIN_USERNAME ||
     !env.ADMIN_PASSWORD_HASH
@@ -220,7 +236,17 @@ export async function requireAdmin(request, env) {
     throw new Error("Configuração do servidor incompleta.");
   }
 
-  return await readSession(request, env);
+  const session = await readSession(request, env);
+
+  if (!session) {
+    return null;
+  }
+
+  if (session.u !== env.ADMIN_USERNAME) {
+    return null;
+  }
+
+  return session;
 }
 
 /* RESPOSTAS JSON */
@@ -235,6 +261,8 @@ export function json(data, status = 200, headers = {}) {
     }
   });
 }
+
+/* CREDENCIAL ALEATÓRIA */
 
 export function randomCredential(length = 10) {
   const chars =
