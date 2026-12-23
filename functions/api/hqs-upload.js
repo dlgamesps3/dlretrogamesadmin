@@ -1,7 +1,7 @@
 
 import { requireAdmin, json } from "../_lib/security.js";
 
-const MAX_PDF_SIZE = 50 * 1024 * 1024;
+const MAX_PDF_SIZE = 100 * 1024 * 1024;
 const MAX_COVER_SIZE = 5 * 1024 * 1024;
 
 function safeName(name) {
@@ -60,7 +60,7 @@ export async function onRequest({ request, env }) {
 
       if (file.size > MAX_PDF_SIZE) {
         return json({
-          error: `${file.name} ultrapassa o limite de 50 MB.`
+          error: `${file.name} ultrapassa o limite de 100 MB.`
         }, 413);
       }
     }
