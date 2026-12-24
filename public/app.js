@@ -1307,7 +1307,6 @@ INICIAR
 
 renderUploadQueue();
 checkSession();
-
 /* =====================================================
 NERD HQS — CADASTRO AUTOMÁTICO E MULTICAPÍTULOS
 DL RETRO GAMES + NERD HQS
@@ -1340,8 +1339,40 @@ let nerdAutoIssue = "";
 
 const NERD_HQS_API = "/api/nerd-comics";
 const NERD_HQS_UPLOAD_API = "/api/hqs-upload";
-const NERD_HQS_MAX_PDF_SIZE = 50 * 1024 * 1024;
+const NERD_HQS_MAX_PDF_SIZE = 100 * 1024 * 1024;
 const NERD_HQS_MAX_COVER_SIZE = 5 * 1024 * 1024;
+
+/* =====================================================
+REMOVER CAMPO DE LINK OFICIAL
+===================================================== */
+
+if (nerdComicOfficialUrl) {
+  const officialUrlLabel = nerdComicOfficialUrl.closest("label");
+  const officialUrlWrapper =
+    nerdComicOfficialUrl.closest(".form-group") ||
+    nerdComicOfficialUrl.closest(".form-field") ||
+    nerdComicOfficialUrl.parentElement;
+
+  if (officialUrlLabel && officialUrlLabel.contains(nerdComicOfficialUrl)) {
+    officialUrlLabel.remove();
+  } else if (officialUrlWrapper) {
+    officialUrlWrapper.remove();
+  } else {
+    nerdComicOfficialUrl.remove();
+  }
+}
+
+/* =====================================================
+CAMPO DE EDIÇÃO COM INTERVALO
+===================================================== */
+
+if (nerdComicIssue) {
+  nerdComicIssue.type = "text";
+  nerdComicIssue.placeholder = "Ex.: 01 ou 01-04";
+  nerdComicIssue.removeAttribute("min");
+  nerdComicIssue.removeAttribute("max");
+  nerdComicIssue.removeAttribute("step");
+}
 
 /* =====================================================
 API
@@ -1375,50 +1406,273 @@ function nerdNormalize(value) {
 
 /* =====================================================
 DETECTAR PERSONAGEM
+MARVEL, DC, MANGÁ E OUTROS UNIVERSOS
 ===================================================== */
 
 function detectComicCharacter(title) {
   const value = nerdNormalize(title);
 
   const characters = [
-    ["Homem-Aranha", ["homem-aranha", "homem aranha", "spider-man", "spiderman"]],
-    ["Homem de Ferro", ["homem de ferro", "iron man", "ironman"]],
-    ["Batman", ["batman", "homem-morcego"]],
-    ["Superman", ["superman", "super-homem"]],
-    ["Thor", ["thor"]],
-    ["Hulk", ["hulk"]],
-    ["Capitão América", ["capitao america", "captain america"]],
-    ["X-Men", ["x-men", "xmen"]],
-    ["Wolverine", ["wolverine"]],
-    ["Deadpool", ["deadpool"]],
-    ["Venom", ["venom"]],
-    ["Doutor Estranho", ["doutor estranho", "doctor strange"]],
-    ["Pantera Negra", ["pantera negra", "black panther"]],
-    ["Quarteto Fantástico", ["quarteto fantastico", "fantastic four"]],
-    ["Flash", ["flash"]],
-    ["Mulher-Maravilha", ["mulher maravilha", "wonder woman"]],
-    ["Lanterna Verde", ["lanterna verde", "green lantern"]],
+    ["Homem-Aranha", ["homem-aranha", "homem aranha", "spider-man", "spiderman", "peter parker", "miles morales", "spider man"]],
+    ["Homem de Ferro", ["homem de ferro", "iron man", "ironman", "tony stark"]],
+    ["Batman", ["batman", "homem-morcego", "bruce wayne"]],
+    ["Superman", ["superman", "super-homem", "clark kent"]],
+    ["Thor", ["thor", "thor odinson"]],
+    ["Hulk", ["hulk", "incredible hulk", "bruce banner", "she-hulk", "mulher hulk"]],
+    ["Capitão América", ["capitao america", "captain america", "steve rogers"]],
+    ["X-Men", ["x-men", "xmen", "mutantes", "mutant"]],
+    ["Wolverine", ["wolverine", "logan", "x-23", "laura kinney"]],
+    ["Deadpool", ["deadpool", "wade wilson"]],
+    ["Venom", ["venom", "eddie brock", "carnificina", "carnage"]],
+    ["Doutor Estranho", ["doutor estranho", "doctor strange", "stephen strange"]],
+    ["Pantera Negra", ["pantera negra", "black panther", "t'challa", "tchalla"]],
+    ["Quarteto Fantástico", ["quarteto fantastico", "fantastic four", "reed richards", "sue storm", "johnny storm", "ben grimm"]],
+    ["Flash", ["flash", "the flash", "barry allen", "wally west"]],
+    ["Mulher-Maravilha", ["mulher maravilha", "wonder woman", "diana prince"]],
+    ["Lanterna Verde", ["lanterna verde", "green lantern", "hal jordan", "john stewart"]],
     ["Coringa", ["coringa", "joker"]],
     ["Spawn", ["spawn"]],
     ["Hellboy", ["hellboy"]],
-    ["Aquaman", ["aquaman"]],
-    ["Daredevil", ["demolidor", "daredevil"]],
+    ["Aquaman", ["aquaman", "arthur curry"]],
+    ["Daredevil", ["demolidor", "daredevil", "matt murdock"]],
     ["Loki", ["loki"]],
-    ["Justiceiro", ["justiceiro", "punisher"]],
-    ["Constantine", ["constantine"]],
-    ["Sandman", ["sandman"]],
+    ["Justiceiro", ["justiceiro", "punisher", "frank castle"]],
+    ["Constantine", ["constantine", "john constantine"]],
+    ["Sandman", ["sandman", "sonho", "dream of the endless"]],
     ["Sonic", ["sonic"]],
-    ["Invincible", ["invincible", "invencivel"]],
-    ["TMNT", ["tartarugas ninja", "teenage mutant ninja"]],
-    ["Transformers", ["transformers"]],
-    ["Star Wars", ["star wars"]],
-    ["Dragon Ball", ["dragon ball"]],
-    ["Naruto", ["naruto"]],
-    ["One Piece", ["one piece"]],
-    ["Bleach", ["bleach"]],
-    ["My Hero Academia", ["my hero academia", "boku no hero"]],
-    ["Jujutsu Kaisen", ["jujutsu kaisen"]],
-    ["Demon Slayer", ["demon slayer", "kimetsu no yaiba"]]
+    ["Invincible", ["invincible", "invencivel", "mark grayson"]],
+    ["TMNT", ["tartarugas ninja", "teenage mutant ninja", "tmnt"]],
+    ["Transformers", ["transformers", "optimus prime", "bumblebee"]],
+    ["Star Wars", ["star wars", "darth vader", "luke skywalker"]],
+    ["Dragon Ball", ["dragon ball", "goku", "vegeta", "gohan"]],
+    ["Naruto", ["naruto", "uzumaki"]],
+    ["One Piece", ["one piece", "luffy", "roronoa zoro"]],
+    ["Bleach", ["bleach", "ichigo kurosaki"]],
+    ["My Hero Academia", ["my hero academia", "boku no hero", "izuku midoriya"]],
+    ["Jujutsu Kaisen", ["jujutsu kaisen", "itadori yuji", "gojo satoru"]],
+    ["Demon Slayer", ["demon slayer", "kimetsu no yaiba", "tanjiro"]],
+
+    /* MARVEL — HERÓIS */
+
+    ["Vingadores", ["vingadores", "avengers"]],
+    ["Capitã Marvel", ["capita marvel", "captain marvel", "carol danvers"]],
+    ["Ms. Marvel", ["ms marvel", "kamala khan"]],
+    ["Feiticeira Escarlate", ["feiticeira escarlate", "scarlet witch", "wanda maximoff"]],
+    ["Visão", ["visao", "vision"]],
+    ["Mercúrio", ["mercurio", "quicksilver", "pietro maximoff"]],
+    ["Falcão", ["falcao", "falcon", "sam wilson"]],
+    ["Soldado Invernal", ["soldado invernal", "winter soldier", "bucky barnes"]],
+    ["Gavião Arqueiro", ["gaviao arqueiro", "hawkeye", "clint barton"]],
+    ["Kate Bishop", ["kate bishop"]],
+    ["Viúva Negra", ["viuva negra", "black widow", "natasha romanoff"]],
+    ["Yelena Belova", ["yelena belova"]],
+    ["Homem-Formiga", ["homem formiga", "ant-man", "antman", "scott lang"]],
+    ["Vespa", ["vespa", "wasp", "janet van dyne", "hope van dyne"]],
+    ["Guardiões da Galáxia", ["guardioes da galaxia", "guardians of the galaxy", "star-lord", "starlord", "gamora", "rocket raccoon", "groot", "drax"]],
+    ["Nova", ["nova", "richard rider"]],
+    ["Surfista Prateado", ["surfista prateado", "silver surfer"]],
+    ["Namor", ["namor", "sub-mariner"]],
+    ["Elektra", ["elektra"]],
+    ["Luke Cage", ["luke cage", "power man"]],
+    ["Punho de Ferro", ["punho de ferro", "iron fist", "danny rand"]],
+    ["Jessica Jones", ["jessica jones"]],
+    ["Cavaleiro da Lua", ["cavaleiro da lua", "moon knight", "marc spector"]],
+    ["Motoqueiro Fantasma", ["motoqueiro fantasma", "ghost rider", "johnny blaze"]],
+    ["Blade", ["blade", "daywalker"]],
+    ["Cavaleiro Negro", ["cavaleiro negro", "black knight", "dane whitman"]],
+    ["Sentry", ["sentry", "sentinela"]],
+    ["Ares", ["ares"]],
+    ["Hércules", ["hercules"]],
+    ["A Nova", ["nova"]],
+    ["Inumanos", ["inumanos", "inhumans", "black bolt", "raio negro", "medusa"]],
+    ["Eternos", ["eternos", "eternals", "icaris", "sersi"]],
+    ["Jovens Vingadores", ["jovens vingadores", "young avengers"]],
+    ["Thunderbolts", ["thunderbolts"]],
+    ["Defensores", ["defensores", "defenders"]],
+    ["Alpha Flight", ["alpha flight"]],
+    ["Excalibur", ["excalibur"]],
+    ["Fator X", ["fator x", "x-factor"]],
+    ["Novos Mutantes", ["novos mutantes", "new mutants"]],
+    ["Geração X", ["geracao x", "generation x"]],
+
+    /* MARVEL — VILÕES */
+
+    ["Thanos", ["thanos"]],
+    ["Ultron", ["ultron"]],
+    ["Doutor Destino", ["doutor destino", "doctor doom", "victor von doom"]],
+    ["Duende Verde", ["duende verde", "green goblin", "norman osborn"]],
+    ["Doutor Octopus", ["doutor octopus", "doctor octopus", "doc ock", "otto octavius"]],
+    ["Rei do Crime", ["rei do crime", "kingpin", "wilson fisk"]],
+    ["Magneto", ["magneto", "max eisenhardt"]],
+    ["Apocalipse", ["apocalipse", "apocalypse", "en sabah nur"]],
+    ["Mística", ["mistica", "mystique", "raven darkholme"]],
+    ["Sentinelas", ["sentinelas", "sentinels"]],
+    ["Galactus", ["galactus"]],
+    ["Kang", ["kang", "kang the conqueror"]],
+    ["Líder", ["lider", "the leader", "samuel sterns"]],
+    ["Abominável", ["abominavel", "abomination"]],
+    ["Red Skull", ["red skull", "caveira vermelha", "johann schmidt"]],
+    ["Barão Zemo", ["barao zemo", "baron zemo", "helmut zemo"]],
+    ["M.O.D.O.K.", ["modok", "m.o.d.o.k."]],
+    ["Mandarim", ["mandarim", "mandarin"]],
+    ["Dormammu", ["dormammu"]],
+    ["Mephisto", ["mephisto"]],
+    ["Duende Macabro", ["duende macabro", "hobgoblin"]],
+    ["Kraven", ["kraven", "kraven the hunter"]],
+    ["Lagarto", ["lagarto", "lizard", "curt connors"]],
+    ["Electro", ["electro", "max dillon"]],
+    ["Rhino", ["rhino", "rinoceronte"]],
+    ["Mysterio", ["mysterio", "mysterio"]],
+    ["Shocker", ["shocker"]],
+    ["Vulture", ["vulture", "abutre"]],
+    ["Morbius", ["morbius"]],
+    ["Black Cat", ["black cat", "felicia hardy", "gata negra"]],
+    ["Esmagador", ["esmaga dor", "juggernaut", "cain marko"]],
+    ["Dentes-de-Sabre", ["dentes de sabre", "sabretooth", "victor creed"]],
+    ["Stryfe", ["stryfe"]],
+    ["Rei das Sombras", ["rei das sombras", "shadow king"]],
+    ["Onslaught", ["onslaught"]],
+    ["Senhor Sinistro", ["senhor sinistro", "mister sinister"]],
+    ["Selene", ["selene"]],
+    ["Emma Frost", ["emma frost", "rainha branca", "white queen"]],
+    ["Hellfire Club", ["hellfire club", "clube do inferno"]],
+    ["Annihilus", ["annihilus"]],
+    ["Super-Skrull", ["super skrull", "super-skrull"]],
+    ["Skrulls", ["skrull", "skrulls"]],
+    ["Kree", ["kree"]],
+    ["Lobisomem", ["werewolf by night", "lobisomem"]],
+    ["Crossbones", ["crossbones", "ossos cruzados"]],
+    ["Taskmaster", ["taskmaster", "treinador"]],
+    ["Bullseye", ["bullseye"]],
+    ["Typhoid Mary", ["typhoid mary"]],
+    ["Purple Man", ["purple man", "homem roxo", "kilgrave"]],
+    ["Hela", ["hela"]],
+    ["Enchantress", ["encantor", "enchantress"]],
+    ["Surtur", ["surtur"]],
+    ["Laufey", ["laufey"]],
+    ["Ego", ["ego the living planet", "ego"]],
+    ["Blackheart", ["blackheart"]],
+    ["Shuma-Gorath", ["shuma-gorath"]],
+    ["Chthon", ["chthon"]],
+    ["High Evolutionary", ["alto evolutivo", "high evolutionary"]],
+    ["Mole Man", ["mole man", "homem toupeira"]],
+    ["Blastaar", ["blastaar"]],
+    ["Psycho-Man", ["psycho-man"]],
+    ["Attuma", ["attuma"]],
+    ["The Hood", ["the hood", "capuz"]],
+    ["Tombstone", ["tombstone"]],
+    ["Hammerhead", ["hammerhead"]],
+    ["Madame Masque", ["madame masque"]],
+    ["Madame Hydra", ["madame hydra"]],
+    ["Hydra", ["hydra"]],
+    ["A.I.M.", ["aim", "advanced idea mechanics"]],
+    ["Daken", ["daken"]],
+    ["Lady Deathstrike", ["lady deathstrike"]],
+    ["Omega Red", ["omega red"]],
+    ["Bastion", ["bastion"]],
+    ["Nimrod", ["nimrod"]],
+    ["Mojo", ["mojo"]],
+    ["Spiral", ["spiral"]],
+    ["Arcade", ["arcade"]],
+    ["Purple Man", ["purple man", "kilgrave"]],
+    ["Morlun", ["morlun"]],
+    ["Chacal", ["chacal", "jackal"]],
+    ["Alistair Smythe", ["alistair smythe"]],
+    ["Carnificina", ["carnificina", "carnage"]],
+    ["Knull", ["knull"]],
+    ["Toxin", ["toxin"]],
+    ["Anti-Venom", ["anti-venom", "anti venom"]],
+    ["Scream", ["scream"]],
+    ["Riot", ["riot"]],
+    ["Agony", ["agony"]],
+    ["Phage", ["phage"]],
+    ["Lasher", ["lasher"]],
+    ["Grendel", ["grendel"]],
+    ["Gorr", ["gorr", "gorr the god butcher"]],
+    ["Godos", ["godos"]],
+    ["Molecule Man", ["molecule man", "homem molecular"]],
+    ["Proteus", ["proteus"]],
+    ["Legião", ["legiao", "legion"]],
+    ["Franklin Richards", ["franklin richards"]],
+    ["Beyonder", ["beyonder"]],
+    ["Celestiais", ["celestiais", "celestials"]],
+    ["Vazio", ["the void", "vazio"]],
+    ["Ancião", ["anciao", "ancient one"]],
+    ["Klaw", ["klaw", "garra"]],
+    ["Killmonger", ["killmonger"]],
+    ["Ulysses Klaue", ["ulysses klaue"]],
+    ["M'Baku", ["m'baku", "mbaku"]],
+    ["Zzzax", ["zzzax"]],
+    ["Titania", ["titania"]],
+    ["Absorbing Man", ["absorbing man", "homem absorvente"]],
+    ["Wrecking Crew", ["wrecking crew", "esquadrão demolidor"]],
+    ["Mister Hyde", ["mister hyde"]],
+    ["Grey Gargoyle", ["grey gargoyle", "gárgula cinzento"]],
+    ["Mad Thinker", ["mad thinker", "pensador louco"]],
+    ["Wizard", ["wizard", "feiticeiro"]],
+    ["Puppet Master", ["puppet master", "mestre dos bonecos"]],
+    ["Red Ghost", ["red ghost", "fantasma vermelho"]],
+    ["Molecule Man", ["molecule man"]],
+    ["The Maker", ["the maker"]],
+    ["Goblin Queen", ["goblin queen"]],
+    ["Shatterstar", ["shatterstar"]],
+    ["Spymaster", ["spymaster"]],
+    ["Whiplash", ["whiplash"]],
+    ["Living Laser", ["living laser"]],
+    ["Titanium Man", ["titanium man"]],
+    ["Crimson Dynamo", ["crimson dynamo"]],
+    ["Grey Hulk", ["grey hulk", "hulk cinzento"]],
+    ["Maestro", ["maestro"]],
+    ["Red Hulk", ["red hulk", "hulk vermelho"]],
+    ["Skaar", ["skaar"]],
+    ["A-Bomb", ["a-bomb", "abomb"]],
+    ["Amadeus Cho", ["amadeus cho"]],
+    ["Daken", ["daken"]],
+    ["Shang-Chi", ["shang-chi", "shang chi"]],
+    ["Ironheart", ["ironheart", "riri williams"]],
+    ["Miles Morales", ["miles morales"]],
+    ["Spider-Gwen", ["spider-gwen", "spider gwen", "gwen stacy"]],
+    ["Spider-Woman", ["spider-woman", "spider woman", "jessica drew"]],
+    ["Silk", ["silk", "cindy moon"]],
+    ["Prowler", ["prowler", "gatuno"]],
+    ["Black Bolt", ["black bolt", "raio negro"]],
+    ["Invisível", ["invisivel", "invisible woman"]],
+    ["Tocha Humana", ["tocha humana", "human torch"]],
+    ["Coisa", ["coisa", "the thing", "ben grimm"]],
+    ["Namorita", ["namorita"]],
+    ["Speedball", ["speedball"]],
+    ["Cloak and Dagger", ["cloak and dagger", "manto e adaga"]],
+    ["Runaways", ["runaways"]],
+    ["Power Pack", ["power pack"]],
+    ["Moon Girl", ["moon girl", "lunella lafayette"]],
+    ["Devil Dinosaur", ["devil dinosaur"]],
+    ["Squirrel Girl", ["squirrel girl", "garota esquilo"]],
+    ["Howard the Duck", ["howard the duck"]],
+    ["Beta Ray Bill", ["beta ray bill"]],
+    ["Angela", ["angela"]],
+    ["Elsa Bloodstone", ["elsa bloodstone"]],
+    ["Man-Thing", ["man-thing"]],
+    ["Werewolf by Night", ["werewolf by night"]],
+    ["Krakoa", ["krakoa"]],
+    ["X-Force", ["x-force"]],
+    ["New Avengers", ["new avengers"]],
+    ["Secret Avengers", ["secret avengers"]],
+    ["Secret Wars", ["secret wars"]],
+    ["Civil War", ["civil war", "guerra civil"]],
+    ["Infinity", ["infinity", "infinito"]],
+    ["House of M", ["house of m"]],
+    ["Age of Apocalypse", ["age of apocalypse"]],
+    ["Dark Phoenix", ["dark phoenix", "fênix negra", "fenix negra"]],
+    ["Phoenix", ["phoenix", "fênix", "fenix"]],
+    ["Black Panther", ["black panther"]],
+    ["Elektra", ["elektra"]],
+    ["Moon Knight", ["moon knight"]],
+    ["Ghost Rider", ["ghost rider"]],
+    ["Blade", ["blade"]],
+    ["Daredevil", ["daredevil"]],
+    ["Iron Fist", ["iron fist"]],
+    ["Luke Cage", ["luke cage"]],
+    ["Jessica Jones", ["jessica jones"]]
   ];
 
   for (const [character, terms] of characters) {
@@ -1446,7 +1700,46 @@ function detectComicPublisher(title) {
     "black panther", "doutor estranho",
     "doctor strange", "quarteto fantastico",
     "fantastic four", "daredevil", "demolidor",
-    "punisher", "justiceiro", "loki"
+    "punisher", "justiceiro", "loki",
+    "thanos", "ultron", "doctor doom", "doutor destino",
+    "magneto", "apocalypse", "apocalipse",
+    "scarlet witch", "feiticeira escarlate",
+    "captain marvel", "capita marvel",
+    "moon knight", "cavaleiro da lua",
+    "ghost rider", "motoqueiro fantasma",
+    "blade", "elektra", "kingpin", "rei do crime",
+    "green goblin", "duende verde", "carnage",
+    "carnificina", "galactus", "kang",
+    "silver surfer", "surfista prateado",
+    "nova", "namor", "eternals", "eternos",
+    "guardians of the galaxy", "guardioes da galaxia",
+    "black widow", "viuva negra", "hawkeye",
+    "gaviao arqueiro", "falcon", "falcao",
+    "winter soldier", "soldado invernal",
+    "ant-man", "homem formiga", "wasp", "vespa",
+    "luke cage", "iron fist", "punho de ferro",
+    "jessica jones", "defenders", "defensores",
+    "young avengers", "jovens vingadores",
+    "thunderbolts", "runaways", "inumanos",
+    "inhumans", "black bolt", "raio negro",
+    "skrull", "kree", "dormammu", "mephisto",
+    "sentinels", "sentinelas", "mystique", "mistica",
+    "sabretooth", "dentes de sabre", "juggernaut",
+    "onslaught", "mister sinister", "senhor sinistro",
+    "emma frost", "white queen", "rainha branca",
+    "morlun", "kraven", "mysterio", "electro",
+    "doc ock", "doctor octopus", "lizard", "lagarto",
+    "rhino", "shocker", "vulture", "abutre",
+    "morbius", "black cat", "gata negra",
+    "knull", "anti-venom", "toxin", "scream",
+    "riot", "agony", "phage", "lasher",
+    "red hulk", "hulk vermelho", "maestro",
+    "she-hulk", "mulher hulk", "skaar",
+    "ironheart", "riri williams", "miles morales",
+    "spider-gwen", "spider woman", "shang-chi",
+    "moon girl", "squirrel girl", "beta ray bill",
+    "civil war", "guerra civil", "secret wars",
+    "house of m", "age of apocalypse", "dark phoenix"
   ];
 
   const dcTerms = [
@@ -1543,16 +1836,16 @@ function detectComicFileInfo(filename) {
   }
 
   const issuePatterns = [
-    /(?:cap[ií]tulo|chapter|chap|ed[ií]ç[aã]o|issue|vol|volume|n[º°.]?)\s*[-#:]?\s*(\d+)/i,
-    /(?:^|\s)#(\d+)(?:\s|$)/,
-    /(?:^|\s)(\d{1,4})(?:\s|$)/
+    /(?:cap[ií]tulo|chapter|chap|ed[ií]ç[aã]o|issue|vol|volume|n[º°.]?)\s*[-#:]?\s*(\d{1,4}(?:\s*-\s*\d{1,4})?)/i,
+    /(?:^|\s)#(\d{1,4}(?:\s*-\s*\d{1,4})?)(?:\s|$)/,
+    /(?:^|\s)(\d{1,4}(?:\s*-\s*\d{1,4})?)(?:\s|$)/
   ];
 
   for (const pattern of issuePatterns) {
     const match = name.match(pattern);
 
     if (match) {
-      issue = match[1];
+      issue = match[1].replace(/\s+/g, "");
       name = name.replace(match[0], " ");
       break;
     }
@@ -1703,7 +1996,7 @@ function setupNerdComicPdfField() {
   info.id = "comic-pdf-info";
 
   info.textContent =
-    "Selecione vários capítulos PDF de uma vez. Limite de 50 MB por arquivo.";
+    "Selecione vários capítulos PDF de uma vez. Limite de 100 MB por arquivo.";
 
   info.style.cssText = `
     color:#aaa;
@@ -2069,7 +2362,7 @@ function validateNerdComicFiles(files, coverFile) {
     }
 
     if (file.size > NERD_HQS_MAX_PDF_SIZE) {
-      throw new Error(`${file.name} ultrapassa 50 MB.`);
+      throw new Error(`${file.name} ultrapassa 100 MB.`);
     }
   }
 
@@ -2705,8 +2998,6 @@ nerdComicForm?.addEventListener("submit", event => {
       String(formData.get("issue_number") || "").trim() ||
       info.issue,
     description,
-    official_url:
-      String(formData.get("official_url") || "").trim(),
     is_classic:
       $("#comic-is-classic")?.checked ? 1 : 0,
     is_featured:
@@ -2992,4 +3283,3 @@ INICIAR
 if (nerdUsersBody) {
   loadNerdUsers();
 }
-
